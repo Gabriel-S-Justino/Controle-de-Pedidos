@@ -10,6 +10,7 @@ from datetime import datetime
 from urllib.parse import quote
 
 import config
+from auditoria import registrar
 from config import NOTIFICATION_INTERVAL
 from database import conectar
 from helpers import converter_data
@@ -56,7 +57,9 @@ def _processar_pedido(conn, pedido: dict, hoje) -> None:
         # Pedidos antigos podem não ter data histórica registrada.
         data_entrega = converter_data(pedido.get("data_entrega"))
 
-        if email_entregue(email, pedido, data_entrega):
+        enviado = email_entregue(email, pedido, data_entrega)
+        registrar(conn, "notificacao_entrega", pedido["id"], resultado="sucesso" if enviado else "falha", ator="sistema")
+        if enviado:
             conn.execute(
                 "UPDATE pedidos SET email_entregue_enviado = 1 WHERE id = ?",
                 (pedido["id"],),
@@ -73,7 +76,9 @@ def _processar_pedido(conn, pedido: dict, hoje) -> None:
         if pedido.get("email_atraso_enviado"):
             return
 
-        if email_atrasado(email, pedido, abs(dias)):
+        enviado = email_atrasado(email, pedido, abs(dias))
+        registrar(conn, "notificacao_atraso", pedido["id"], resultado="sucesso" if enviado else "falha", ator="sistema")
+        if enviado:
             conn.execute(
                 "UPDATE pedidos SET email_atraso_enviado = 1 WHERE id = ?",
                 (pedido["id"],),
@@ -84,7 +89,9 @@ def _processar_pedido(conn, pedido: dict, hoje) -> None:
         if pedido.get("email_alerta_enviado"):
             return
 
-        if email_alerta(email, pedido, dias):
+        enviado = email_alerta(email, pedido, dias)
+        registrar(conn, "notificacao_prazo", pedido["id"], resultado="sucesso" if enviado else "falha", ator="sistema")
+        if enviado:
             conn.execute(
                 "UPDATE pedidos SET email_alerta_enviado = 1 WHERE id = ?",
                 (pedido["id"],),

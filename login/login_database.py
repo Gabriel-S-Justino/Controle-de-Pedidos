@@ -25,8 +25,10 @@ import re
 import sqlite3
 import os
 from datetime import datetime, timedelta
+from contextlib import closing
 from werkzeug.security import generate_password_hash, check_password_hash
 from config import BASE_DIR
+from auditoria import registrar_conta
 
 # Caminho do arquivo do banco de dados (fica dentro da pasta login/)
 DB_PATH = os.path.join(BASE_DIR, "databases", "usuarios.db")
@@ -119,12 +121,24 @@ def init_db():
         # migracoes = {
         #     "ultimo_login": "ALTER TABLE usuarios ADD COLUMN ultimo_login TIMESTAMP",
         # }
-        migracoes: dict[str, str] = {}
+        migracoes = {
+            "perfil": "ALTER TABLE usuarios ADD COLUMN perfil TEXT NOT NULL DEFAULT 'operador'",
+            "ativo": "ALTER TABLE usuarios ADD COLUMN ativo INTEGER NOT NULL DEFAULT 1",
+        }
 
         for coluna, sql in migracoes.items():
             if not coluna_existe(conn, "usuarios", coluna):
                 conn.execute(sql)
 
+        conn.execute("""CREATE TABLE IF NOT EXISTS eventos_contas (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, ocorrido_em TEXT NOT NULL,
+            ator TEXT NOT NULL, acao TEXT NOT NULL, resultado TEXT NOT NULL,
+            origem TEXT, requisicao_id TEXT NOT NULL, detalhes TEXT NOT NULL DEFAULT '{}'
+        )""")
+        conn.execute("""CREATE TRIGGER IF NOT EXISTS eventos_contas_sem_update BEFORE UPDATE ON eventos_contas
+            BEGIN SELECT RAISE(ABORT, 'Eventos não podem ser alterados'); END""")
+        conn.execute("""CREATE TRIGGER IF NOT EXISTS eventos_contas_sem_delete BEFORE DELETE ON eventos_contas
+            BEGIN SELECT RAISE(ABORT, 'Eventos não podem ser excluídos'); END""")
         conn.commit()
     finally:
         conn.close()
@@ -236,7 +250,7 @@ def validar_login(username: str, senha: str) -> tuple[bool, str]:
     conn = get_connection()
     try:
         usuario = conn.execute(
-            "SELECT id, senha_hash, tentativas_falhas, bloqueado_ate "
+            "SELECT id, senha_hash, tentativas_falhas, bloqueado_ate, ativo "
             "FROM usuarios WHERE username = ?",
             (username,),
         ).fetchone()
@@ -246,6 +260,9 @@ def validar_login(username: str, senha: str) -> tuple[bool, str]:
             # não existe, para que o tempo de resposta seja parecido com o
             # caso de usuário existente + senha errada (mitiga timing attack).
             check_password_hash(_DUMMY_HASH, senha)
+            return False, "Usuário ou senha inválidos."
+
+        if not usuario["ativo"]:
             return False, "Usuário ou senha inválidos."
 
         tentativas_atuais = usuario["tentativas_falhas"]
@@ -359,9 +376,79 @@ def buscar_usuario_por_username(username: str):
     conn = get_connection()
     try:
         usuario = conn.execute(
-            "SELECT id, username, email, criado_em FROM usuarios WHERE username = ?",
+            "SELECT id, username, email, criado_em, perfil, ativo FROM usuarios WHERE username = ?",
             (username,),
         ).fetchone()
         return dict(usuario) if usuario else None
     finally:
         conn.close()
+
+PERFIS = {'admin', 'gestor', 'operador'}
+
+
+def listar_usuarios():
+    with closing(get_connection()) as conn:
+        return [dict(row) for row in conn.execute('SELECT id, username, email, perfil, ativo FROM usuarios ORDER BY username COLLATE NOCASE')]
+
+
+def cadastrar_conta(username, senha, email, perfil):
+    if perfil not in PERFIS: return False, 'Perfil inválido.'
+    for validar, valor in ((validar_username, username), (validar_senha, senha), (validar_email, email)):
+        ok, msg = validar(valor)
+        if not ok: return False, msg
+    try:
+        with closing(get_connection()) as conn:
+            conn.execute('BEGIN IMMEDIATE')
+            cursor = conn.execute('INSERT INTO usuarios (username,email,senha_hash,perfil,ativo) VALUES (?,?,?,?,1)',
+                (username, _normalizar_email(email) or None, generate_password_hash(senha), perfil))
+            registrar_conta(conn, 'usuario_criado', {'usuario_id':cursor.lastrowid, 'usuario':username, 'perfil':perfil})
+            conn.commit()
+        return True, 'Usuário cadastrado com sucesso.'
+    except sqlite3.IntegrityError:
+        return False, 'Usuário ou e-mail já cadastrado.'
+
+
+def atualizar_conta(usuario_id, perfil, ativo):
+    if perfil not in PERFIS or ativo not in (0, 1): return False, 'Perfil ou situação inválida.'
+    with closing(get_connection()) as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        atual = conn.execute('SELECT id, username, perfil, ativo FROM usuarios WHERE id=?', (usuario_id,)).fetchone()
+        if not atual: return False, 'Usuário não encontrado.'
+        if atual['perfil'] == 'admin' and atual['ativo'] and (perfil != 'admin' or not ativo):
+            outros = conn.execute("SELECT count(*) FROM usuarios WHERE perfil='admin' AND ativo=1 AND id<>?", (usuario_id,)).fetchone()[0]
+            if not outros: return False, 'É necessário manter ao menos um administrador ativo.'
+        if atual['perfil'] == perfil and atual['ativo'] == ativo: return True, 'Nenhuma alteração necessária.'
+        conn.execute('UPDATE usuarios SET perfil=?, ativo=? WHERE id=?', (perfil, ativo, usuario_id))
+        registrar_conta(conn, 'permissoes_alteradas', {'usuario_id':usuario_id, 'usuario':atual['username'], 'perfil':{'antes':atual['perfil'],'depois':perfil}, 'ativo':{'antes':bool(atual['ativo']),'depois':bool(ativo)}})
+        conn.commit()
+    return True, 'Permissões atualizadas.'
+
+
+def definir_admin_inicial(username):
+    with closing(get_connection()) as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        if conn.execute("SELECT 1 FROM usuarios WHERE perfil='admin' AND ativo=1 LIMIT 1").fetchone():
+            return False, 'Já existe administrador ativo; use a gestão de usuários.'
+        atual = conn.execute('SELECT id, username, perfil, ativo FROM usuarios WHERE username=?', (username,)).fetchone()
+        if not atual or not atual['ativo']: return False, 'Usuário não encontrado ou inativo.'
+        conn.execute("UPDATE usuarios SET perfil='admin' WHERE id=?", (atual['id'],))
+        registrar_conta(conn, 'admin_inicial_definido', {'usuario_id':atual['id'], 'usuario':atual['username'], 'perfil':{'antes':atual['perfil'],'depois':'admin'}}, ator='console local')
+        conn.commit()
+        return True, 'Administrador inicial definido.'
+
+
+def criar_admin_inicial(username, senha, email=None):
+    """Inicialização local de instalação vazia; nunca substitui usuários existentes."""
+    for validar, valor in ((validar_username, username), (validar_senha, senha), (validar_email, email)):
+        ok, msg = validar(valor)
+        if not ok:
+            return False, msg
+    with closing(get_connection()) as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        if conn.execute('SELECT 1 FROM usuarios LIMIT 1').fetchone():
+            return False, 'O banco já contém usuários; promova uma conta existente.'
+        cursor = conn.execute("INSERT INTO usuarios (username,email,senha_hash,perfil,ativo) VALUES (?,?,?,'admin',1)",
+                              (username, _normalizar_email(email) or None, generate_password_hash(senha)))
+        registrar_conta(conn, 'admin_inicial_definido', {'usuario_id': cursor.lastrowid, 'usuario': username, 'perfil': {'antes': None, 'depois': 'admin'}}, ator='console local')
+        conn.commit()
+        return True, 'Administrador inicial criado.'

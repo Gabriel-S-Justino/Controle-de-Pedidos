@@ -68,9 +68,7 @@
             <button type="submit" class="btn-submit" id="login-submit"{% if bloqueio_segundos %} disabled{% endif %}>Entrar</button>
         </form>
 
-        <div class="footer-link">
-            Não tem conta? <a href="{{ url_for('login_bp.cadastro') }}">Cadastre-se</a>
-        </div>
+        <p class="footer-link">Precisa de acesso? Procure o administrador da plataforma.</p>
     </main>
 
 	<script src="{{ url_for('static', filename='js/login.js') }}"></script>

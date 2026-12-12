@@ -1959,3 +1959,49 @@ a.metric-tile:hover { border-color:#cda349; transform:translateY(-2px); }
 @media(max-width:520px){.metrics-grid {gap:9px;}.metric-tile {padding:16px;min-height:145px;}.metric-name {font-size:.7rem;}.metric-tile strong {font-size:1.7rem;}.distribution-card,.priorities-card {padding:18px;}.priority-row {flex-wrap:wrap;}.priority-row .status-badge {margin-left:44px;}.analytics-caption span:last-child {font-size:.68rem;}}
 .sidebar-brand-mark img { display:block; width:100%; height:100%; }
 .sidebar-brand-mark img { border-radius: 10px; }
+.audit-filters { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.audit-table { padding:0 22px 22px; }
+.audit-table td { vertical-align:top; font-size:.8rem; }
+.audit-table summary { cursor:pointer; color:var(--primary); }
+.audit-table dl { margin-top:10px; display:grid; gap:8px; min-width:180px; }
+.audit-table dt { color:var(--muted); font-size:.72rem; }
+.audit-table dd { overflow-wrap:anywhere; }
+@media(max-width:760px) { .audit-filters { grid-template-columns:1fr; } .audit-table { overflow-x:auto; } }
+.user-form { padding:24px; max-width:850px; }.user-form .modal-footer { padding-left:0; padding-right:0; margin-top:24px; }.user-list .table-wrapper { padding:0 22px 22px; }.user-role-form { display:flex; gap:10px; flex-wrap:wrap; }.user-role-form select { min-height:40px; min-width:135px; }.sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+
+/* Movimento: transições discretas e consistentes entre componentes. */
+:root {
+    --mov-curto: 160ms;
+    --mov-medio: 260ms;
+    --mov-entrada: cubic-bezier(.2, .75, .25, 1);
+    --mov-saida: cubic-bezier(.4, 0, 1, 1);
+    --sidebar-transition: var(--mov-medio) var(--mov-entrada);
+}
+.btn, .icon-btn, .restore-btn, .sidebar-item, .sidebar-toggle, .sidebar-mobile-toggle {
+    transition: background-color var(--mov-curto) ease-out, border-color var(--mov-curto) ease-out, color var(--mov-curto) ease-out, box-shadow var(--mov-curto) ease-out;
+}
+a.kpi-card, a.metric-tile {
+    transition: transform 220ms var(--mov-entrada), border-color var(--mov-curto) ease-out, box-shadow 220ms var(--mov-entrada);
+}
+a.kpi-card:hover, a.metric-tile:hover { transform: translateY(-2px); }
+.orders-table tbody tr { transition: background-color var(--mov-curto) ease-out; }
+.search-field input, .search-field select, .field input, .field select, .field textarea {
+    transition: border-color var(--mov-curto) ease-out, box-shadow var(--mov-curto) ease-out, background-color var(--mov-curto) ease-out;
+}
+.slider { transition: background-color 200ms ease-out; }
+.slider::before { transition: transform 220ms var(--mov-entrada); }
+.sidebar-toggle svg { transition: transform var(--sidebar-transition); }
+.modal[aria-hidden="false"] { animation: modal-fundo-entrar 220ms ease-out both; }
+.modal[aria-hidden="false"] .modal-content { animation: modal-conteudo-entrar 260ms var(--mov-entrada) both; }
+.modal.modal-saindo { animation: modal-fundo-sair 170ms var(--mov-saida) both; pointer-events:none; }
+.modal.modal-saindo .modal-content { animation: modal-conteudo-sair 170ms var(--mov-saida) both; }
+.flash { animation: aviso-entrar 240ms var(--mov-entrada) both; }
+@keyframes modal-fundo-entrar { from { opacity:0; } to { opacity:1; } }
+@keyframes modal-fundo-sair { from { opacity:1; } to { opacity:0; } }
+@keyframes modal-conteudo-entrar { from { opacity:0; transform:translateY(10px) scale(.99); } to { opacity:1; transform:translateY(0) scale(1); } }
+@keyframes modal-conteudo-sair { from { opacity:1; transform:translateY(0) scale(1); } to { opacity:0; transform:translateY(5px) scale(.995); } }
+@keyframes aviso-entrar { from { opacity:0; transform:translateY(-6px); } to { opacity:1; transform:translateY(0); } }
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { scroll-behavior:auto !important; animation:none !important; transition:none !important; }
+    a.kpi-card:hover, a.metric-tile:hover { transform:none; }
+}

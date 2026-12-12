@@ -9,6 +9,7 @@ from functools import wraps
 
 from flask import (
     Blueprint,
+    abort,
     flash,
     jsonify,
     redirect,
@@ -20,6 +21,7 @@ from flask import (
 )
 from werkzeug.utils import secure_filename
 
+from auditoria import registrar, alteracoes
 from config import TIPOS_FRETE, UPLOAD_FOLDER, NOTIFICACOES_ATIVAS
 from database import conectar
 from helpers import (
@@ -34,7 +36,7 @@ from helpers import (
     normalizar_valor,
     valor_monetario_valido,
 )
-from login.login import login_required
+from login.login import login_required, perfil_required
 
 logger = logging.getLogger(__name__)
 
@@ -387,22 +389,10 @@ def salvar():
         )
         
         pedido_id = cursor.lastrowid
+        novo_pedido = conn.execute("SELECT * FROM pedidos WHERE id=?", (pedido_id,)).fetchone()
+        registrar(conn, "pedido_criado", pedido_id, {"alteracoes": alteracoes({}, novo_pedido)})
         conn.commit()
         
-        ip_usuario = request.headers.get(
-            "X-Forwarded-For",
-            request.remote_addr
-        ).split(",")[0].strip()
-        
-        logger.info(
-            "Novo pedido criado\nID=%s | Fornecedor=%s | Responsável=%s | Email=%s | Frete=%s | IP=%s",
-            pedido_id,
-            fornecedor,
-            responsavel,
-            email,
-            tipo_frete,
-            ip_usuario,
-        )
 
     if request.headers.get("X-Requested-With") == "XMLHttpRequest":
         return jsonify({"success": True})
@@ -464,7 +454,7 @@ def editar(id):
         data_embarque = converter_data(data_embarque).isoformat()
 
     with conectar() as conn:
-
+        conn.execute("BEGIN IMMEDIATE")
         pedido = conn.execute(
             "SELECT * FROM pedidos WHERE id=? AND deletado=0",
             (id,),
@@ -556,6 +546,10 @@ def editar(id):
             ),
         )
 
+        atualizado = conn.execute("SELECT * FROM pedidos WHERE id=?", (id,)).fetchone()
+        diferencas = alteracoes(pedido, atualizado)
+        if diferencas:
+            registrar(conn, "pedido_editado", id, {"alteracoes": diferencas})
         conn.commit()
 
         # Só remove o arquivo antigo do disco depois do commit ter dado
@@ -570,18 +564,6 @@ def editar(id):
                     id, arquivo_antigo, e,
                 )
 
-        ip_usuario = request.headers.get(
-            "X-Forwarded-For",
-            request.remote_addr
-        ).split(",")[0].strip()
-
-        logger.info(
-            "Pedido editado | ID=%s | Fornecedor=%s | Responsável=%s | IP=%s",
-            id,
-            fornecedor,
-            responsavel,
-            ip_usuario,
-        )
 
     return jsonify({"success": True})
     
@@ -633,6 +615,7 @@ def entregar(id):
             "UPDATE pedidos SET entregue=?, data_entrega=?, email_entregue_enviado=0 WHERE id=?",
             (novo, datetime.now().date().isoformat() if novo else None, id),
         )
+        registrar(conn, "entrega_marcada" if novo else "entrega_desfeita", id)
         conn.commit()
 
     if novo == 1 and NOTIFICACOES_ATIVAS:
@@ -656,27 +639,10 @@ def entregar(id):
 @login_required
 def apagar(id):
     with conectar() as conn:
-        pedido = conn.execute(
-            "SELECT fornecedor, responsavel FROM pedidos WHERE id=?",
-            (id,),
-        ).fetchone()
-
-        cursor = conn.execute(
-            "UPDATE pedidos SET deletado=1 WHERE id=? AND deletado=0",
-            (id,),
-        )
-
-        conn.commit()
+        cursor = conn.execute("UPDATE pedidos SET deletado=1 WHERE id=? AND deletado=0", (id,))
         sucesso = cursor.rowcount > 0
-
-    if sucesso and pedido:
-        logger.warning(
-            "Pedido apagado | ID=%s | Fornecedor=%s | Responsável=%s | IP=%s",
-            id,
-            pedido["fornecedor"],
-            pedido["responsavel"],
-            request.remote_addr,
-        )
+        if sucesso: registrar(conn, "pedido_excluido", id)
+        conn.commit()
 
     return jsonify({"success": sucesso})
 
@@ -703,10 +669,73 @@ def restaurar(id):
             "UPDATE pedidos SET deletado=0 WHERE id=? AND deletado=1",
             (id,),
         )
-        conn.commit()
         sucesso = cursor.rowcount > 0
+        if sucesso: registrar(conn, "pedido_restaurado", id)
+        conn.commit()
 
     return jsonify({"success": sucesso})
+
+
+@pedidos_bp.route("/pedido/<int:id>/historico")
+@perfil_required("admin", "gestor")
+def historico_pedido(id):
+    antes = request.args.get("antes", type=int)
+    with conectar() as conn:
+        if not conn.execute("SELECT 1 FROM pedidos WHERE id=?", (id,)).fetchone():
+            return jsonify({"success": False, "error": "Pedido não encontrado"}), 404
+        eventos = conn.execute("""SELECT id, ocorrido_em, ator, acao, resultado, detalhes
+            FROM eventos_auditoria WHERE pedido_id=? AND (? IS NULL OR id < ?)
+            ORDER BY id DESC LIMIT 51""", (id, antes, antes)).fetchall()
+        registrar(conn, "auditoria_consultada", id, {"tipo": "historico_pedido"})
+        conn.commit()
+    import json
+    itens = [dict(e) for e in eventos[:50]]
+    for item in itens: item['detalhes'] = json.loads(item['detalhes'])
+    return jsonify({'success': True, 'eventos': itens, 'proximo': itens[-1]['id'] if len(eventos) > 50 else None})
+
+
+@pedidos_bp.route("/auditoria")
+@perfil_required("admin", "gestor")
+def auditoria():
+    pedido = request.args.get("pedido", "").strip()
+    ator = request.args.get("ator", "").strip()[:100]
+    acao = request.args.get("acao", "").strip()[:100]
+    de = request.args.get("de", "").strip()
+    ate = request.args.get("ate", "").strip()
+    cursor_data = request.args.get("cursor_data", "")[:40]
+    cursor_fonte = request.args.get("cursor_fonte", "")
+    cursor_id = request.args.get("cursor_id", type=int)
+    condicoes, valores = ["1=1"], []
+    if pedido:
+        if not pedido.isdecimal() or len(pedido) > 19 or int(pedido) > 9223372036854775807:
+            return render_template("auditoria.html", eventos=[], erro="Informe o ID numérico do pedido.", filtros=request.args, proximo=None)
+        condicoes.append("pedido_id=?"); valores.append(int(pedido))
+    for data_texto, operador in ((de, ">="), (ate, "<=")):
+        if data_texto:
+            try: data = datetime.strptime(data_texto, "%Y-%m-%d").date().isoformat()
+            except ValueError: return render_template("auditoria.html", eventos=[], erro="Informe datas válidas.", filtros=request.args, proximo=None)
+            condicoes.append("substr(ocorrido_em, 1, 10) " + operador + " ?"); valores.append(data)
+    if ator: condicoes.append("ator=?"); valores.append(ator)
+    if acao: condicoes.append("acao=?"); valores.append(acao)
+    if cursor_data and cursor_fonte in ('pedidos', 'contas') and cursor_id and cursor_id > 0:
+        condicoes.append("(ocorrido_em < ? OR (ocorrido_em = ? AND fonte < ?) OR (ocorrido_em = ? AND fonte = ? AND id < ?))")
+        valores.extend([cursor_data, cursor_data, cursor_fonte, cursor_data, cursor_fonte, cursor_id])
+    import json
+    import login.login_database as banco_usuarios
+    with conectar() as conn:
+        conn.execute("ATTACH DATABASE ? AS contas", (banco_usuarios.DB_PATH,))
+        consulta = """SELECT * FROM (
+            SELECT id, ocorrido_em, ator, acao, pedido_id, resultado, origem, requisicao_id, detalhes, 'pedidos' AS fonte FROM eventos_auditoria
+            UNION ALL
+            SELECT id, ocorrido_em, ator, acao, NULL AS pedido_id, resultado, origem, requisicao_id, detalhes, 'contas' AS fonte FROM contas.eventos_contas
+        ) WHERE """ + " AND ".join(condicoes) + " ORDER BY ocorrido_em DESC, fonte DESC, id DESC LIMIT 51"
+        eventos = conn.execute(consulta, valores).fetchall()
+        registrar(conn, "auditoria_consultada", detalhes={"tipo": "lista"})
+        conn.commit()
+    itens = [dict(e) for e in eventos[:50]]
+    for item in itens: item['detalhes'] = json.loads(item['detalhes'])
+    filtros = {'pedido': pedido, 'ator': ator, 'acao': acao, 'de': de, 'ate': ate}
+    return render_template("auditoria.html", eventos=itens, erro=None, filtros=filtros, proximo={**filtros, 'cursor_data': itens[-1]['ocorrido_em'], 'cursor_fonte': itens[-1]['fonte'], 'cursor_id': itens[-1]['id']} if len(eventos) > 50 else None)
 
 
 # =========================================================
@@ -716,4 +745,9 @@ def restaurar(id):
 @pedidos_bp.route("/uploads/<path:filename>")
 @login_required
 def uploads(filename):
-    return send_from_directory(UPLOAD_FOLDER, filename)
+    resposta = send_from_directory(UPLOAD_FOLDER, filename)
+    with conectar() as conn:
+        pedidos = conn.execute("SELECT id FROM pedidos WHERE arquivo=? AND deletado=0", (filename,)).fetchall()
+        for pedido in pedidos: registrar(conn, "anexo_acessado", pedido['id'])
+        conn.commit()
+    return resposta

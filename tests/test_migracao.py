@@ -1,4 +1,5 @@
 """Valida migração em cópias sintéticas sem acessar dados reais."""
+from contextlib import closing
 import os
 import sqlite3
 import tempfile
@@ -25,12 +26,13 @@ class MigracaoTest(unittest.TestCase):
                 database.criar_banco()
                 usuarios.init_db()
                 self.assertTrue(usuarios.validar_login('legado', 'Senha123')[0])
-                with database.get_connection() as conn:
+                with closing(database.get_connection()) as conn, conn:
                     pedido = conn.execute('SELECT * FROM pedidos WHERE id=1').fetchone()
                     self.assertEqual(pedido['fornecedor'], 'Fornecedor legado')
                     self.assertEqual(pedido['valor'], 1234.5)
                     self.assertEqual(pedido['arquivo'], '2025/01/nota.pdf')
                     self.assertIsNone(pedido['data_entrega'])
+                    self.assertEqual(conn.execute('SELECT count(*) FROM eventos_auditoria').fetchone()[0], 0)
                     self.assertEqual(conn.execute('SELECT count(*) FROM pedidos').fetchone()[0], 1)
 
 if __name__ == '__main__':

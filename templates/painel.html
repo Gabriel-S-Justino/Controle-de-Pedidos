@@ -151,6 +151,7 @@
 								Editar
 							</button>
 						
+                            {% if pode_auditar %}<a class="icon-btn" href="{{ url_for('pedidos.auditoria', pedido=pedido.id) }}" title="Consultar histórico deste pedido">Histórico</a>{% endif %}
 							<button
 								type="button"
 								class="icon-btn icon-btn-danger"

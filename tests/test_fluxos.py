@@ -1,4 +1,5 @@
 """Fluxos essenciais com banco temporário e sem envio de e-mail."""
+from contextlib import closing
 import os
 import io
 import tempfile
@@ -19,7 +20,13 @@ class FluxosTest(unittest.TestCase):
     def setUp(self):
         app.config.update(TESTING=True, WTF_CSRF_ENABLED=False)
         criar_banco()
-        with get_connection() as conn:
+        usuarios.init_db()
+        from werkzeug.security import generate_password_hash
+        with closing(usuarios.get_connection()) as conn, conn:
+            conn.execute("INSERT OR IGNORE INTO usuarios (username, senha_hash, perfil, ativo) VALUES ('teste', ?, 'admin', 1)", (generate_password_hash('Senha123'),))
+            conn.execute("UPDATE usuarios SET perfil='admin', ativo=1 WHERE username='teste'")
+            conn.commit()
+        with closing(get_connection()) as conn, conn:
             conn.execute('DELETE FROM pedidos')
         self.client = app.test_client()
         with self.client.session_transaction() as sess:
@@ -31,7 +38,7 @@ class FluxosTest(unittest.TestCase):
 
     def test_cadastro_entrega_lixeira_restauracao(self):
         self.assertEqual(self.client.post('/salvar', data=self.pedido()).status_code, 302)
-        with get_connection() as conn:
+        with closing(get_connection()) as conn, conn:
             pedido_id = conn.execute('SELECT id FROM pedidos').fetchone()['id']
         self.assertIn(b'Fornecedor teste', self.client.get('/painel').data)
         with patch('services.notification_service.email_entregue', return_value=True):
@@ -45,7 +52,7 @@ class FluxosTest(unittest.TestCase):
         dados = self.pedido()
         dados['arquivo'] = (io.BytesIO(b'%PDF-1.4 teste'), 'pedido.pdf')
         self.assertEqual(self.client.post('/salvar', data=dados).status_code, 302)
-        with get_connection() as conn:
+        with closing(get_connection()) as conn, conn:
             pedido_id = conn.execute('SELECT id FROM pedidos').fetchone()['id']
         dados = self.pedido()
         dados['fornecedor'] = 'Fornecedor atualizado'
@@ -98,7 +105,7 @@ class FluxosTest(unittest.TestCase):
         dados['data_pedido'] = hoje.strftime('%d-%m-%Y')
         dados['previsao_chegada'] = (hoje + timedelta(days=2)).strftime('%d-%m-%Y')
         self.client.post('/salvar', data=dados)
-        with get_connection() as conn:
+        with closing(get_connection()) as conn, conn:
             pedido = conn.execute('SELECT id, data_pedido, previsao_chegada FROM pedidos').fetchone()
         self.assertEqual(pedido['data_pedido'], hoje.isoformat())
         self.assertIn(dados['previsao_chegada'], self.client.get('/painel').get_data(as_text=True))
@@ -113,22 +120,22 @@ class FluxosTest(unittest.TestCase):
         r = self.client.post('/salvar', data=dados, headers={'X-Requested-With':'XMLHttpRequest'})
         self.assertEqual(r.status_code, 400)
         self.assertIn('Valor total', r.json['error'])
-        with get_connection() as conn: self.assertEqual(conn.execute('SELECT count(*) FROM pedidos').fetchone()[0], 0)
+        with closing(get_connection()) as conn, conn: self.assertEqual(conn.execute('SELECT count(*) FROM pedidos').fetchone()[0], 0)
         dados['valor'] = '1.234'
         self.client.post('/salvar', data=dados)
-        with get_connection() as conn: self.assertEqual(conn.execute('SELECT valor FROM pedidos').fetchone()[0], 1234)
+        with closing(get_connection()) as conn, conn: self.assertEqual(conn.execute('SELECT valor FROM pedidos').fetchone()[0], 1234)
 
     def test_edicao_rejeita_dados_invalidos(self):
         self.client.post('/salvar', data=self.pedido())
-        with get_connection() as conn: pedido_id = conn.execute('SELECT id FROM pedidos').fetchone()['id']
+        with closing(get_connection()) as conn, conn: pedido_id = conn.execute('SELECT id FROM pedidos').fetchone()['id']
         dados = self.pedido(); dados.update(email='invalido', tipo_frete='inválido', transportadora='')
         self.assertFalse(self.client.post(f'/editar/{pedido_id}', data=dados).json['success'])
-        with get_connection() as conn: self.assertNotEqual(conn.execute('SELECT email FROM pedidos').fetchone()['email'], 'invalido')
+        with closing(get_connection()) as conn, conn: self.assertNotEqual(conn.execute('SELECT email FROM pedidos').fetchone()['email'], 'invalido')
 
     def test_alertas_reiniciados_quando_prazo_muda(self):
         from services.notification_service import verificar_pedidos
         self.client.post('/salvar', data=self.pedido())
-        with get_connection() as conn: pedido_id = conn.execute('SELECT id FROM pedidos').fetchone()['id']
+        with closing(get_connection()) as conn, conn: pedido_id = conn.execute('SELECT id FROM pedidos').fetchone()['id']
         with patch('services.notification_service.email_alerta', return_value=True) as envio:
             verificar_pedidos()
             dados = self.pedido(); dados['previsao_chegada'] = (date.today() + timedelta(days=20)).isoformat()
@@ -141,16 +148,16 @@ class FluxosTest(unittest.TestCase):
     def test_data_real_entrega_persistida_e_notificacao_unica(self):
         from services.notification_service import verificar_pedidos
         self.client.post('/salvar', data=self.pedido())
-        with get_connection() as conn: pedido_id = conn.execute('SELECT id FROM pedidos').fetchone()['id']
+        with closing(get_connection()) as conn, conn: pedido_id = conn.execute('SELECT id FROM pedidos').fetchone()['id']
         with patch('services.notification_service.email_entregue', return_value=True) as envio:
             self.client.post(f'/entregar/{pedido_id}')
             verificar_pedidos()
             self.assertEqual(envio.call_count, 1)
-        with get_connection() as conn: self.assertEqual(conn.execute('SELECT data_entrega FROM pedidos').fetchone()[0], date.today().isoformat())
+        with closing(get_connection()) as conn, conn: self.assertEqual(conn.execute('SELECT data_entrega FROM pedidos').fetchone()[0], date.today().isoformat())
 
     def test_status_api_usa_datas_antigas(self):
         self.client.post('/salvar', data=self.pedido())
-        with get_connection() as conn:
+        with closing(get_connection()) as conn, conn:
             conn.execute('UPDATE pedidos SET previsao_chegada=?', ((date.today()-timedelta(days=1)).strftime('%d/%m/%Y'),)); conn.commit()
             pedido_id = conn.execute('SELECT id FROM pedidos').fetchone()['id']
         self.assertEqual(self.client.get(f'/pedido/{pedido_id}').json['pedido']['status_key'], 'atrasado')
@@ -181,7 +188,7 @@ class FluxosTest(unittest.TestCase):
     def test_notificacao_concorrente_nao_duplica(self):
         from services.notification_service import verificar_pedido
         self.client.post('/salvar', data=self.pedido())
-        with get_connection() as conn: pedido_id = conn.execute('SELECT id FROM pedidos').fetchone()['id']
+        with closing(get_connection()) as conn, conn: pedido_id = conn.execute('SELECT id FROM pedidos').fetchone()['id']
         with patch('services.notification_service.email_alerta', return_value=True) as envio:
             with ThreadPoolExecutor(max_workers=2) as pool:
                 list(pool.map(verificar_pedido, [pedido_id, pedido_id]))
@@ -189,7 +196,7 @@ class FluxosTest(unittest.TestCase):
 
     def test_entrega_nao_envia_quando_notificacoes_desativadas(self):
         self.client.post('/salvar', data=self.pedido())
-        with get_connection() as conn: pedido_id = conn.execute('SELECT id FROM pedidos').fetchone()['id']
+        with closing(get_connection()) as conn, conn: pedido_id = conn.execute('SELECT id FROM pedidos').fetchone()['id']
         with patch('routes.pedidos.NOTIFICACOES_ATIVAS', False), patch('services.notification_service.email_entregue') as envio:
             self.assertTrue(self.client.post(f'/entregar/{pedido_id}').json['success'])
             envio.assert_not_called()

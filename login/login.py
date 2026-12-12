@@ -12,10 +12,13 @@ Correção aplicada neste review (ver relatório de code review):
 
 import logging
 import os
+from contextlib import closing
 from functools import wraps
 
 from flask import (
     Blueprint,
+    abort,
+    g,
     flash,
     redirect,
     render_template,
@@ -25,8 +28,10 @@ from flask import (
 )
 
 from extensions import limiter
+from auditoria import registrar, registrar_conta
+from database import conectar
 from .login_database import (
-    criar_usuario,
+    cadastrar_conta, atualizar_conta, listar_usuarios, buscar_usuario_por_username, get_connection,
     init_db,
     segundos_restantes_bloqueio,
     validar_login,
@@ -65,6 +70,48 @@ def _sanitizar_para_log(valor: str) -> str:
     return valor.replace("\r", "").replace("\n", "")
 
 
+
+def login_required(view_func):
+    @wraps(view_func)
+    def wrapper(*args, **kwargs):
+        username = session.get('usuario')
+        if not username:
+            flash('Você precisa fazer login para acessar esta página.', 'error')
+            return redirect(url_for('login_bp.login'))
+        usuario = buscar_usuario_por_username(username)
+        if not usuario or not usuario['ativo'] or usuario['perfil'] not in ('admin', 'gestor', 'operador'):
+            session.clear()
+            flash('Sua conta não está disponível. Entre em contato com o administrador.', 'error')
+            return redirect(url_for('login_bp.login'))
+        g.usuario_atual = usuario
+        return view_func(*args, **kwargs)
+    return wrapper
+
+
+def perfil_required(*perfis):
+    def decorator(view_func):
+        @login_required
+        @wraps(view_func)
+        def wrapper(*args, **kwargs):
+            if g.usuario_atual['perfil'] not in perfis:
+                with closing(get_connection()) as conn:
+                    registrar_conta(conn, 'acesso_negado', {'recurso': request.endpoint or 'desconhecido'}, resultado='falha')
+                    conn.commit()
+                abort(403)
+            return view_func(*args, **kwargs)
+        return wrapper
+    return decorator
+
+def auditar_autenticacao(acao, usuario, sucesso):
+    # O banco de usuários é separado: registrar falhas sem impedir o login.
+    try:
+        with conectar() as conn:
+            registrar(conn, acao, resultado="sucesso" if sucesso else "falha", ator=_sanitizar_para_log(usuario)[:30] or "anonimo")
+            conn.commit()
+    except Exception:
+        logger.exception("Falha ao registrar evento de autenticação")
+
+
 @login_bp.route("/login", methods=["GET", "POST"])
 @limiter.limit("5 per minute")
 def login():
@@ -75,6 +122,7 @@ def login():
         senha = request.form.get("senha", "")[:MAX_INPUT_LEN]
 
         sucesso, mensagem = validar_login(username, senha)
+        auditar_autenticacao("login", username, sucesso)
 
         # Nunca logar a senha, mesmo truncada ou com erro.
         # Username sanitizado para evitar log injection (ver docstring
@@ -131,83 +179,53 @@ def login():
 def logout():
     """Encerra a sessão do usuário."""
 
+    if session.get("usuario"):
+        auditar_autenticacao("logout", session["usuario"], True)
     session.clear()
     flash("Você saiu da sua conta.", "success")
 
     return redirect(url_for("login_bp.login"))
 
 
+@login_bp.route("/usuarios")
+@perfil_required('admin')
+def usuarios():
+    return render_template('usuarios.html', usuarios=listar_usuarios())
+
+
 @login_bp.route("/cadastro", methods=["GET", "POST"])
 @limiter.limit("10 per minute")
+@perfil_required('admin')
 def cadastro():
-    """Cadastro de novos usuários."""
-
-    if request.method == "POST":
-
-        username = request.form.get("username", "").strip()[:MAX_INPUT_LEN]
-        email = request.form.get("email", "").strip()[:MAX_INPUT_LEN] or None
-        senha = request.form.get("senha", "")[:MAX_INPUT_LEN]
-        confirmar_senha = request.form.get("confirmar_senha", "")[:MAX_INPUT_LEN]
-
-        if senha != confirmar_senha:
-            flash("As senhas não coincidem.", "error")
-
-            return render_template(
-                "cadastro.html",
-                username=username,
-                email=email,
-            )
-
-        sucesso, mensagem = criar_usuario(
-            username=username,
-            senha=senha,
-            email=email,
-            apenas_primeiro=os.getenv("PERMITIR_CADASTRO", "false").strip().lower() != "true",
-        )
-
-        logger.info(
-            "Tentativa de cadastro | usuario=%s | sucesso=%s",
-            _sanitizar_para_log(username),
-            sucesso,
-        )
-
-        if sucesso:
-            flash("Cadastro realizado com sucesso. Faça seu login.", "success")
-            return redirect(url_for("login_bp.login"))
-
-        flash(mensagem, "error")
-
-        return render_template(
-            "cadastro.html",
-            username=username,
-            email=email,
-        )
-
-    return render_template("cadastro.html")
+    if request.method == 'POST':
+        username = request.form.get('username', '').strip()[:MAX_INPUT_LEN]
+        email = request.form.get('email', '').strip()[:MAX_INPUT_LEN] or None
+        senha = request.form.get('senha', '')[:MAX_INPUT_LEN]
+        perfil = request.form.get('perfil', '')
+        if senha != request.form.get('confirmar_senha', '')[:MAX_INPUT_LEN]:
+            with closing(get_connection()) as conn:
+                registrar_conta(conn, 'cadastro_usuario_falhou', {'usuario': username[:30]}, resultado='falha')
+                conn.commit()
+            flash('As senhas não coincidem.', 'error')
+        else:
+            sucesso, mensagem = cadastrar_conta(username, senha, email, perfil)
+            if sucesso:
+                flash(mensagem, 'success')
+                return redirect(url_for('login_bp.usuarios'))
+            with closing(get_connection()) as conn:
+                registrar_conta(conn, 'cadastro_usuario_falhou', {'usuario': username[:30]}, resultado='falha')
+                conn.commit()
+            flash(mensagem, 'error')
+        return render_template('cadastro.html', username=username, email=email, perfil=perfil)
+    return render_template('cadastro.html')
 
 
-def login_required(view_func):
-    """
-    Decorator para proteger rotas que exigem autenticação.
-
-    Exemplo:
-
-        @pedidos_bp.route("/")
-        @login_required
-        def index():
-            ...
-    """
-
-    @wraps(view_func)
-    def wrapper(*args, **kwargs):
-
-        if "usuario" not in session:
-            flash(
-                "Você precisa fazer login para acessar esta página.",
-                "error",
-            )
-            return redirect(url_for("login_bp.login"))
-
-        return view_func(*args, **kwargs)
-
-    return wrapper
+@login_bp.route('/usuarios/<int:usuario_id>/permissoes', methods=['POST'])
+@perfil_required('admin')
+def permissoes(usuario_id):
+    perfil = request.form.get('perfil', '')
+    ativo_raw = request.form.get('ativo', '')
+    if ativo_raw not in ('0', '1'): abort(400)
+    sucesso, mensagem = atualizar_conta(usuario_id, perfil, int(ativo_raw))
+    flash(mensagem, 'success' if sucesso else 'error')
+    return redirect(url_for('login_bp.usuarios'))

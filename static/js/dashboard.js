@@ -3,9 +3,15 @@ if (!csrfMeta) throw new Error("Meta tag do CSRF não encontrada.");
 const csrfToken = csrfMeta.content;
 
 let modalTrigger = null;
+const fechamentoModal = new WeakMap();
+const duracaoSaidaModal = 170;
 function abrirModal(modalId) {
     const modal = document.getElementById(modalId);
     if (!modal) return;
+    clearTimeout(fechamentoModal.get(modal));
+    fechamentoModal.delete(modal);
+    modal.classList.remove("modal-saindo");
+    modal.inert = false;
     modalTrigger = document.activeElement;
     modal.style.display = "flex";
     modal.setAttribute("aria-hidden", "false");
@@ -15,11 +21,24 @@ function abrirModal(modalId) {
 
 function fecharModal(modalId) {
     const modal = document.getElementById(modalId);
-    if (!modal) return;
-    modal.style.display = "none";
+    if (!modal || modal.getAttribute("aria-hidden") === "true") return;
     modal.setAttribute("aria-hidden", "true");
+    modal.inert = true;
+    modal.classList.add("modal-saindo");
     if (!document.querySelector('.modal[aria-hidden="false"]')) document.body.classList.remove("modal-open");
     if (modalTrigger && document.contains(modalTrigger)) modalTrigger.focus();
+    const semMovimento = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (semMovimento) {
+        modal.style.display = "none";
+        modal.classList.remove("modal-saindo");
+    } else {
+        const timer = setTimeout(() => {
+            modal.style.display = "none";
+            modal.classList.remove("modal-saindo");
+            fechamentoModal.delete(modal);
+        }, duracaoSaidaModal);
+        fechamentoModal.set(modal, timer);
+    }
 }
 
 function abrirModalNovo() {
