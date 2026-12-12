@@ -62,7 +62,6 @@ SMTP_PASSWORD = _obrigatoria("SMTP_PASSWORD")
 SMTP_USE_TLS = os.environ.get("SMTP_USE_TLS", "true").strip().lower() == "true"
 EMAIL_REMETENTE = SMTP_USER
 APP_BASE_URL = os.environ.get("APP_BASE_URL", "").strip()
-AUDITORES = frozenset(v.strip().casefold() for v in os.getenv("AUDITORES", "").split(",") if v.strip())
 
 # =========================================================
 # NOTIFICAÇÕES

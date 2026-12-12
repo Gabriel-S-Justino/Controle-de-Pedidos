@@ -36,3 +36,14 @@ def registrar(conn, acao, pedido_id=None, detalhes=None, resultado='sucesso', at
         (datetime.now(timezone.utc).isoformat(timespec='seconds'), ator or ctx['ator'],
          acao, pedido_id, resultado, ctx['origem'], ctx['requisicao'],
          json.dumps(detalhes or {}, ensure_ascii=False, separators=(',', ':'))))
+
+
+def registrar_conta(conn, acao, detalhes=None, resultado='sucesso', ator=None):
+    """Registra administração de contas na mesma transação do banco de usuários."""
+    ctx = contexto()
+    conn.execute('''INSERT INTO eventos_contas
+        (ocorrido_em, ator, acao, resultado, origem, requisicao_id, detalhes)
+        VALUES (?, ?, ?, ?, ?, ?, ?)''',
+        (datetime.now(timezone.utc).isoformat(timespec='microseconds'), ator or ctx['ator'],
+         acao, resultado, ctx['origem'], ctx['requisicao'],
+         json.dumps(detalhes or {}, ensure_ascii=False, separators=(',', ':'))))

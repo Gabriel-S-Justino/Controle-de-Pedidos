@@ -22,7 +22,7 @@ from flask import (
 from werkzeug.utils import secure_filename
 
 from auditoria import registrar, alteracoes
-from config import TIPOS_FRETE, UPLOAD_FOLDER, NOTIFICACOES_ATIVAS, AUDITORES
+from config import TIPOS_FRETE, UPLOAD_FOLDER, NOTIFICACOES_ATIVAS
 from database import conectar
 from helpers import (
     arquivo_permitido,
@@ -36,7 +36,7 @@ from helpers import (
     normalizar_valor,
     valor_monetario_valido,
 )
-from login.login import login_required
+from login.login import login_required, perfil_required
 
 logger = logging.getLogger(__name__)
 
@@ -677,9 +677,8 @@ def restaurar(id):
 
 
 @pedidos_bp.route("/pedido/<int:id>/historico")
-@login_required
+@perfil_required("admin", "gestor")
 def historico_pedido(id):
-    if str(session.get("usuario", "")).casefold() not in AUDITORES: abort(403)
     antes = request.args.get("antes", type=int)
     with conectar() as conn:
         if not conn.execute("SELECT 1 FROM pedidos WHERE id=?", (id,)).fetchone():
@@ -696,15 +695,16 @@ def historico_pedido(id):
 
 
 @pedidos_bp.route("/auditoria")
-@login_required
+@perfil_required("admin", "gestor")
 def auditoria():
-    if str(session.get("usuario", "")).casefold() not in AUDITORES: abort(403)
     pedido = request.args.get("pedido", "").strip()
     ator = request.args.get("ator", "").strip()[:100]
     acao = request.args.get("acao", "").strip()[:100]
     de = request.args.get("de", "").strip()
     ate = request.args.get("ate", "").strip()
-    antes = request.args.get("antes", type=int)
+    cursor_data = request.args.get("cursor_data", "")[:40]
+    cursor_fonte = request.args.get("cursor_fonte", "")
+    cursor_id = request.args.get("cursor_id", type=int)
     condicoes, valores = ["1=1"], []
     if pedido:
         if not pedido.isdecimal() or len(pedido) > 19 or int(pedido) > 9223372036854775807:
@@ -717,16 +717,25 @@ def auditoria():
             condicoes.append("substr(ocorrido_em, 1, 10) " + operador + " ?"); valores.append(data)
     if ator: condicoes.append("ator=?"); valores.append(ator)
     if acao: condicoes.append("acao=?"); valores.append(acao)
-    if antes and antes > 0: condicoes.append("id<?"); valores.append(antes)
+    if cursor_data and cursor_fonte in ('pedidos', 'contas') and cursor_id and cursor_id > 0:
+        condicoes.append("(ocorrido_em < ? OR (ocorrido_em = ? AND fonte < ?) OR (ocorrido_em = ? AND fonte = ? AND id < ?))")
+        valores.extend([cursor_data, cursor_data, cursor_fonte, cursor_data, cursor_fonte, cursor_id])
     import json
+    import login.login_database as banco_usuarios
     with conectar() as conn:
-        eventos = conn.execute("SELECT * FROM eventos_auditoria WHERE " + " AND ".join(condicoes) + " ORDER BY id DESC LIMIT 51", valores).fetchall()
+        conn.execute("ATTACH DATABASE ? AS contas", (banco_usuarios.DB_PATH,))
+        consulta = """SELECT * FROM (
+            SELECT id, ocorrido_em, ator, acao, pedido_id, resultado, origem, requisicao_id, detalhes, 'pedidos' AS fonte FROM eventos_auditoria
+            UNION ALL
+            SELECT id, ocorrido_em, ator, acao, NULL AS pedido_id, resultado, origem, requisicao_id, detalhes, 'contas' AS fonte FROM contas.eventos_contas
+        ) WHERE """ + " AND ".join(condicoes) + " ORDER BY ocorrido_em DESC, fonte DESC, id DESC LIMIT 51"
+        eventos = conn.execute(consulta, valores).fetchall()
         registrar(conn, "auditoria_consultada", detalhes={"tipo": "lista"})
         conn.commit()
     itens = [dict(e) for e in eventos[:50]]
     for item in itens: item['detalhes'] = json.loads(item['detalhes'])
     filtros = {'pedido': pedido, 'ator': ator, 'acao': acao, 'de': de, 'ate': ate}
-    return render_template("auditoria.html", eventos=itens, erro=None, filtros=filtros, proximo=itens[-1]['id'] if len(eventos) > 50 else None)
+    return render_template("auditoria.html", eventos=itens, erro=None, filtros=filtros, proximo={**filtros, 'cursor_data': itens[-1]['ocorrido_em'], 'cursor_fonte': itens[-1]['fonte'], 'cursor_id': itens[-1]['id']} if len(eventos) > 50 else None)
 
 
 # =========================================================
