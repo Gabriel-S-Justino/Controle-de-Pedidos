@@ -26,6 +26,7 @@ def _obrigatoria(nome: str) -> str:
 # DATABASE
 # =========================================================
 DATABASE = str(BASE_DIR / os.environ.get("DATABASE", "databases/pedidos.db"))
+os.makedirs(os.path.dirname(DATABASE), exist_ok=True)
 
 # =========================================================
 # SECRET
@@ -60,12 +61,14 @@ SMTP_USER = _obrigatoria("SMTP_USER")
 SMTP_PASSWORD = _obrigatoria("SMTP_PASSWORD")
 SMTP_USE_TLS = os.environ.get("SMTP_USE_TLS", "true").strip().lower() == "true"
 EMAIL_REMETENTE = SMTP_USER
+APP_BASE_URL = os.environ.get("APP_BASE_URL", "").strip()
 
 # =========================================================
 # NOTIFICAÇÕES
 # =========================================================
 # Tempo em segundos: 1800 = 30min, 300 = 5min, 3600 = 1h
 NOTIFICATION_INTERVAL = int(os.environ.get("NOTIFICATION_INTERVAL", 1800))
+NOTIFICACOES_ATIVAS = os.getenv("NOTIFICACOES_ATIVAS", "false").strip().lower() == "true"
 
 # =========================================================
 # FRETES

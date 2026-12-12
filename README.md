@@ -1,3 +1,5 @@
+> **Atualização para Nóvia:** antes de substituir uma instalação existente, siga o [guia de migração de produção](MIGRACAO_PRODUCAO.md). A nova versão inicia com notificações desativadas até configuração explícita.
+
 # Controle de Pedidos — CNP
 
 Sistema web interno para **cadastro, acompanhamento e gestão de pedidos de compra**, desenvolvido em Python com Flask e SQLite.
@@ -1183,7 +1185,7 @@ Exemplo:
 APP_BASE_URL=http://192.168.1.50:8080
 ```
 
-> `APP_BASE_URL` é utilizada pelo serviço de notificações, embora não esteja listada no `.env.example` atual. Se for necessário gerar links nos e-mails, adicione essa variável ao `.env`.
+> Configure `APP_BASE_URL` no `.env` para incluir links que abrem os detalhes do pedido no painel.
 
 ### Anexos nos e-mails
 
@@ -1857,3 +1859,10 @@ Principais componentes presentes nesta versão:
 **Gabriel S. Justino**
 
 Projeto: **Controle de Pedidos — CNP**
+
+
+### Cadastro de usuários e notificações
+
+Por padrão, apenas a primeira conta pode ser criada pela tela de cadastro. Para adicionar contas, o responsável pela instalação pode definir `PERMITIR_CADASTRO=true` no `.env`, reiniciar a aplicação e retornar a opção para `false` após os cadastros. Enquanto a opção estiver ativa, qualquer pessoa que acesse a aplicação poderá se cadastrar. Proteja a rede durante esse período.
+
+A data de entrega é registrada para novos eventos. Para pedidos antigos sem data registrada, os e-mails indicam que a data é desconhecida. Alterações na previsão reiniciam os avisos de prazo. O envio é serializado no banco para evitar disparos simultâneos; ainda pode ocorrer repetição se o processo parar depois de o servidor SMTP aceitar a mensagem e antes da confirmação ser salva no banco. A validação final deve usar uma conta SMTP de testes.

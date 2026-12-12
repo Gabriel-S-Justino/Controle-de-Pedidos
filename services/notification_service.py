@@ -24,7 +24,7 @@ def _link_pedido(pedido_id) -> str | None:
     base_url = getattr(config, "APP_BASE_URL", None)
     if not base_url or pedido_id is None:
         return None
-    return f"{base_url.rstrip('/')}/pedidos/{quote(str(pedido_id), safe='')}"
+    return f"{base_url.rstrip('/')}/painel?abrir={quote(str(pedido_id), safe='')}"
 
 
 def _preparar_pedido(pedido: dict) -> dict:
@@ -53,9 +53,8 @@ def _processar_pedido(conn, pedido: dict, hoje) -> None:
         if pedido.get("email_entregue_enviado"):
             return
 
-        # data_entrega ainda não existe no schema atual; quando existir,
-        # será usada. Até lá, "hoje" representa a detecção pelo scheduler.
-        data_entrega = converter_data(pedido.get("data_entrega")) or hoje
+        # Pedidos antigos podem não ter data histórica registrada.
+        data_entrega = converter_data(pedido.get("data_entrega"))
 
         if email_entregue(email, pedido, data_entrega):
             conn.execute(
@@ -92,25 +91,24 @@ def _processar_pedido(conn, pedido: dict, hoje) -> None:
             )
 
 
-def verificar_pedidos() -> None:
-    hoje = datetime.now().date()
-
+def verificar_pedido(pedido_id) -> None:
+    # A transação bloqueia outra instância antes da leitura e envio.
     with conectar() as conn:
-        pedidos = conn.execute(
-            "SELECT * FROM pedidos WHERE deletado = 0"
-        ).fetchall()
-
-        for linha in pedidos:
-            pedido = dict(linha)
-            try:
-                _processar_pedido(conn, pedido, hoje)
-            except Exception:
-                logger.exception(
-                    "Erro ao processar pedido id=%s",
-                    pedido.get("id"),
-                )
-
+        conn.execute("BEGIN IMMEDIATE")
+        linha = conn.execute("SELECT * FROM pedidos WHERE id=? AND deletado=0", (pedido_id,)).fetchone()
+        if linha:
+            _processar_pedido(conn, dict(linha), datetime.now().date())
         conn.commit()
+
+
+def verificar_pedidos() -> None:
+    with conectar() as conn:
+        ids = [row["id"] for row in conn.execute("SELECT id FROM pedidos WHERE deletado=0").fetchall()]
+    for pedido_id in ids:
+        try:
+            verificar_pedido(pedido_id)
+        except Exception:
+            logger.exception("Erro ao processar pedido id=%s", pedido_id)
 
 
 def scheduler() -> None:

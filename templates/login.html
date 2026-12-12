@@ -4,16 +4,17 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="robots" content="noindex, nofollow">
-    <title>Login</title>
-    <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/favicon.png') }}">
+    <title>Entrar | Nóvia</title>
+    <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/novia-simbolo.png') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/auth.css') }}">
-	
-	
+
+
 </head>
 <body>
     <main class="card">
-        <h1>Entrar</h1>
-        
+        <div class="auth-brand"><span><img src="{{ url_for('static', filename='img/novia-simbolo.png') }}" alt=""></span><strong>nó<b>via</b></strong></div>
+        <h1>Bem-vindo de volta.</h1><p class="auth-intro">Entre para acompanhar seus pedidos.</p>
+
         {% if bloqueio_segundos %}
           {# Estado "bloqueado": ocupa o mesmo lugar da mensagem de erro. #}
           <div class="messages" role="alert" aria-live="polite">
@@ -40,7 +41,7 @@
 
         <form method="POST" action="{{ url_for('login_bp.login') }}" id="login-form">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            
+
             <div class="input-group">
                 <label for="username">Usuário</label>
                 <input type="text" id="username" name="username" value="{{ username or '' }}"
@@ -71,7 +72,7 @@
             Não tem conta? <a href="{{ url_for('login_bp.cadastro') }}">Cadastre-se</a>
         </div>
     </main>
-	
+
 	<script src="{{ url_for('static', filename='js/login.js') }}"></script>
 
 </body>

@@ -285,3 +285,14 @@ input:focus-visible {
     .card { padding: 36px 22px 48px; }
     h1 { font-size: 23px; }
 }
+/* Acabamento compartilhado com a área operacional. */
+:focus-visible { outline: 3px solid #ffe096; outline-offset: 3px; }
+input, button { min-height: 44px; }
+.auth-brand { display:flex; align-items:center; gap:10px; margin-bottom:28px; color:#f2f3ef; }
+.auth-brand > span { display:grid; place-items:center; width:38px; height:38px; border-radius:10px; background:#cda349; color:#17212c; font:bold 22px Georgia,serif; }
+.auth-brand > span span { display:none; }
+.auth-brand strong { font-size:1rem; letter-spacing:-.04em; }
+.auth-brand strong b { color:#dfb45b; }
+.auth-intro { color:#b9c5c9; font-size:.86rem; margin:7px 0 22px; }
+.auth-brand > span img { display:block; width:100%; height:100%; }
+.auth-brand > span img { border-radius: 10px; }

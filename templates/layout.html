@@ -5,17 +5,18 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="robots" content="noindex, nofollow">
 	<meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>CNP - Compras</title>
+    <title>Nóvia | Gestão de pedidos</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 	<link
         rel="icon"
         type="image/png"
-        href="{{ url_for('static', filename='img/favicon.png') }}"
+        href="{{ url_for('static', filename='img/novia-simbolo.png') }}"
     >
 	
 	
 </head>
 <body class="{% if show_sidebar %}sidebar-page{% endif %}">
+    <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
     <div class="container">
         <!-- TOPBAR (global, mas pode ser desativada por página) -->
         {% if not hide_topbar %}
@@ -38,6 +39,12 @@
 
         {% block sidebar %}{% endblock %}
 
+        {% if show_sidebar %}
+        <header class="app-navbar" aria-label="Barra superior">
+            <div class="navbar-path"><span>ÁREA DE COMPRAS</span><b>/</b><strong>{% if request.endpoint == 'pedidos.lixeira' %}Lixeira{% elif request.endpoint == 'pedidos.dashboard' %}Dashboard{% else %}Painel de pedidos{% endif %}</strong></div>
+            <div class="navbar-account"><span class="navbar-account-label">Área de trabalho</span><span class="navbar-avatar">{{ (session.get('usuario') or 'U')[:1]|upper }}</span><span class="navbar-user">{{ session.get('usuario') or 'Usuário' }}</span><a href="{{ url_for('login_bp.logout') }}" class="navbar-logout">Sair</a></div>
+        </header>
+        {% endif %}
         <!-- FLASH -->
         {% with messages = get_flashed_messages() %}
             {% if messages %}
@@ -55,7 +62,7 @@
             {% endif %}
         {% endwith %}
 
-        {% block content %}{% endblock %}
+        <main id="conteudo" tabindex="-1">{% block content %}{% endblock %}</main>
     </div>
 
     <script src="{{ url_for('static', filename='js/layout.js') }}"></script>

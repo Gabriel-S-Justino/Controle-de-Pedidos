@@ -111,6 +111,7 @@ def criar_banco() -> None:
         # =================================================
         migracoes = {
             "email": "ALTER TABLE pedidos ADD COLUMN email TEXT",
+            "data_entrega": "ALTER TABLE pedidos ADD COLUMN data_entrega TEXT",
             "email_atraso_enviado": (
                 "ALTER TABLE pedidos ADD COLUMN email_atraso_enviado "
                 "INTEGER DEFAULT 0"

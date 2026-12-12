@@ -20,7 +20,7 @@ from flask import (
 )
 from werkzeug.utils import secure_filename
 
-from config import TIPOS_FRETE, UPLOAD_FOLDER
+from config import TIPOS_FRETE, UPLOAD_FOLDER, NOTIFICACOES_ATIVAS
 from database import conectar
 from helpers import (
     arquivo_permitido,
@@ -32,8 +32,8 @@ from helpers import (
     obter_status_operacional,
     mime_permitido,
     normalizar_valor,
+    valor_monetario_valido,
 )
-from services.email_service import email_entregue
 from login.login import login_required
 
 logger = logging.getLogger(__name__)
@@ -53,7 +53,7 @@ def adicionar_observacao(observacao_atual, nova_observacao):
     if not nova_observacao:
         return (observacao_atual or "").strip() or None
 
-    linha = f"{datetime.now().strftime('%d/%m/%Y')} >> {nova_observacao}"
+    linha = f"{datetime.now().strftime('%d-%m-%Y')} >> {nova_observacao}"
     historico = (observacao_atual or "").strip()
 
     if historico:
@@ -101,7 +101,7 @@ def formatar_pedido(p) -> dict:
 
 def obter_pedidos(deletado: int = 0, filtros: dict | None = None) -> list:
     """
-    filtros aceita as chaves: fornecedor, pedido, vendedor, responsavel.
+    filtros aceita fornecedor, pedido, vendedor, transportadora, nota_fiscal e referencia.
     Todas são opcionais e combináveis (AND). "pedido" filtra pelo campo
     numero_pedido (correspondência parcial, ex.: "PED-12" encontra
     pedidos cujo número contenha esse trecho). Campos de texto usam
@@ -115,6 +115,7 @@ def obter_pedidos(deletado: int = 0, filtros: dict | None = None) -> list:
         fornecedor = (filtros.get("fornecedor") or "").strip()
         numero_pedido_filtro = (filtros.get("pedido") or "").strip()
         vendedor = (filtros.get("vendedor") or "").strip()
+        referencia = (filtros.get("referencia") or "").strip()
         transportadora = (filtros.get("transportadora") or "").strip()
         nota_fiscal = (filtros.get("nota_fiscal") or "").strip() 
 
@@ -129,6 +130,12 @@ def obter_pedidos(deletado: int = 0, filtros: dict | None = None) -> list:
         if nota_fiscal:
             condicoes.append("nota_fiscal LIKE ?")
             parametros.append(f"%{nota_fiscal}%")
+
+        if referencia:
+            # Os caracteres especiais são tratados como parte literal da referência.
+            referencia_literal = referencia.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            condicoes.append("observacao LIKE ? ESCAPE '\\'")
+            parametros.append(f"%{referencia_literal}%")
 
         if vendedor:
             condicoes.append("vendedor LIKE ?")
@@ -154,7 +161,7 @@ def obter_pedidos(deletado: int = 0, filtros: dict | None = None) -> list:
         resultado = [p for p in resultado if p["status_label"] == status]
     if proximos == "1":
         resultado = [p for p in resultado if p["status_key"] == "proximo"]
-    resultado.sort(key=lambda p: (p.get("status_priority", 99), -(p.get("id", 0) or 0)))
+    resultado.sort(key=lambda p: (p.get("status_priority", 99), converter_data(p.get("previsao_chegada")) or datetime.max.date(), -(p.get("id", 0) or 0)))
     return resultado
 
 
@@ -175,6 +182,37 @@ def index():
 @pedidos_bp.route("/dashboard")
 @login_required
 def dashboard():
+    # Links antigos de filtros continuam levando à lista operacional.
+    if request.args:
+        return redirect(url_for("pedidos.painel", **request.args.to_dict()))
+    pedidos = obter_pedidos()
+    total = len(pedidos)
+    abertos = [p for p in pedidos if not p.get("entregue")]
+    atrasados = [p for p in pedidos if p["status_key"] == "atrasado"]
+    proximos = [p for p in pedidos if p["status_key"] == "proximo"]
+    transito = [p for p in pedidos if p["status_key"] == "transito"]
+    entregues = [p for p in pedidos if p["status_key"] == "entregue"]
+    aguardando = [p for p in pedidos if p["status_key"] in ("novo", "aguardando")]
+    categorias = [
+        {"label": "Atrasados", "total": len(atrasados), "status": "Atrasado", "key": "atrasado"},
+        {"label": "Próximos do prazo", "total": len(proximos), "status": "Próximo do prazo", "key": "proximo"},
+        {"label": "Em trânsito", "total": len(transito), "status": "Em trânsito", "key": "transito"},
+        {"label": "Entregues", "total": len(entregues), "status": "Entregue", "key": "entregue"},
+    ]
+    for item in categorias:
+        item["percentual"] = round(item["total"] * 100 / total) if total else 0
+    return render_template("resumo.html", total=total, abertos=len(abertos),
+        atrasados=len(atrasados), proximos=len(proximos), transito=len(transito),
+        entregues=len(entregues), aguardando=len(aguardando), categorias=categorias,
+        valor_aberto=formatar_moeda(sum(p["valor"] for p in abertos)),
+        valor_atrasado=formatar_moeda(sum(p["valor"] for p in atrasados)),
+        taxa_entregues=round(len(entregues) * 100 / total) if total else 0,
+        prioridades=(atrasados + proximos)[:5])
+
+
+@pedidos_bp.route("/painel")
+@login_required
+def painel():
     pedidos_kpi = obter_pedidos()
     atrasados = sum(p["status_key"] == "atrasado" for p in pedidos_kpi)
     alertas = sum(p["status_key"] == "proximo" for p in pedidos_kpi)
@@ -187,22 +225,48 @@ def dashboard():
         "fornecedor": request.args.get("fornecedor", "").strip(),
         "pedido": request.args.get("pedido", "").strip(),
         "vendedor": request.args.get("vendedor", "").strip(),
+        "referencia": request.args.get("referencia", "").strip(),
         "transportadora": request.args.get("transportadora", "").strip(),
         "responsavel": request.args.get("responsavel", "").strip(),
         "status": request.args.get("status", "").strip(),
         "proximos": request.args.get("proximos", "").strip(),
         "nota_fiscal": request.args.get("nota_fiscal", "").strip(),
     }
-    pedidos = obter_pedidos(filtros=filtros)
-    return render_template("dashboard.html", pedidos=pedidos, total_pedidos=len(pedidos_kpi), atrasados=atrasados, alertas=alertas, entregues=entregues, em_transito=em_transito, valor_total=formatar_moeda(valor_total), valor_transito=formatar_moeda(valor_transito), valor_atrasado=formatar_moeda(valor_atrasado), filtros=filtros)
+    resultados = obter_pedidos(filtros=filtros)
+    por_pagina = 25
+    paginas = max(1, (len(resultados) + por_pagina - 1) // por_pagina)
+    pagina = max(1, min(request.args.get("pagina", 1, type=int) or 1, paginas))
+    pedidos = resultados[(pagina - 1) * por_pagina:pagina * por_pagina]
+    parametros_paginacao = {k: v for k, v in request.args.items() if k not in ("pagina", "novo")}
+    return render_template("painel.html", pagina=pagina, paginas=paginas, total_resultados=len(resultados), parametros_paginacao=parametros_paginacao, pedidos=pedidos, total_pedidos=len(pedidos_kpi), atrasados=atrasados, alertas=alertas, entregues=entregues, em_transito=em_transito, valor_total=formatar_moeda(valor_total), valor_transito=formatar_moeda(valor_transito), valor_atrasado=formatar_moeda(valor_atrasado), filtros=filtros)
 
 # =========================================================
 # SALVAR
 # =========================================================
 
+def erro_cadastro(mensagem):
+    if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+        return jsonify({"success": False, "error": mensagem}), 400
+    flash(mensagem)
+    return redirect(url_for("pedidos.painel"))
+
+
+def validar_dados_comuns(form):
+    if not form.get("fornecedor", "").strip(): return "Fornecedor obrigatório"
+    if not form.get("transportadora", "").strip(): return "Transportadora obrigatória"
+    if form.get("tipo_frete", "").strip() not in TIPOS_FRETE: return "Tipo de frete inválido"
+    if not form.get("responsavel", "").strip(): return "Responsável obrigatório"
+    if not email_valido(form.get("email", "").strip()): return "E-mail inválido"
+    for nome, titulo, obrigatorio in (("valor", "Valor total", True), ("valor_nota", "Valor da nota", False), ("valor_frete", "Valor do frete", False)):
+        if not valor_monetario_valido(form.get(nome), obrigatorio): return f"{titulo}: informe um valor válido e não negativo."
+    return None
+
+
 @pedidos_bp.route("/salvar", methods=["POST"])
 @login_required
 def salvar():
+    erro = validar_dados_comuns(request.form)
+    if erro: return erro_cadastro(erro)
     fornecedor = request.form.get("fornecedor", "").strip()
     transportadora = request.form.get("transportadora", "").strip()
     tipo_frete = request.form.get("tipo_frete", "").strip()
@@ -231,55 +295,49 @@ def salvar():
     if data_embarque_raw:
         data_embarque_convertida = converter_data(data_embarque_raw)
         if not data_embarque_convertida:
-            flash("Data de embarque inválida")
-            return redirect(url_for("pedidos.index"))
+            return erro_cadastro("Data de embarque inválida")
         data_embarque = data_embarque_raw
 
     if not fornecedor:
-        flash("Fornecedor obrigatório")
-        return redirect(url_for("pedidos.index"))
+        return erro_cadastro("Fornecedor obrigatório")
 
     if not transportadora:
-        flash("Transportadora obrigatória")
-        return redirect(url_for("pedidos.index"))
+        return erro_cadastro("Transportadora obrigatória")
 
     if tipo_frete not in TIPOS_FRETE:
-        flash("Tipo de frete inválido")
-        return redirect(url_for("pedidos.index"))
+        return erro_cadastro("Tipo de frete inválido")
 
     if not responsavel:
-        flash("Responsável obrigatório")
-        return redirect(url_for("pedidos.index"))
+        return erro_cadastro("Responsável obrigatório")
 
     if not email_valido(email):
-        flash("Email inválido")
-        return redirect(url_for("pedidos.index"))
+        return erro_cadastro("Email inválido")
 
     data_pedido = converter_data(data_pedido_raw)
     if not data_pedido:
-        flash("Data do pedido inválida")
-        return redirect(url_for("pedidos.index"))
+        return erro_cadastro("Data do pedido inválida")
 
     previsao_chegada = converter_data(previsao_raw)
     if not previsao_chegada:
-        flash("Previsão de chegada inválida")
-        return redirect(url_for("pedidos.index"))
+        return erro_cadastro("Previsão de chegada inválida")
 
     if previsao_chegada < data_pedido:
-        flash("Previsão de chegada não pode ser anterior à data do pedido")
-        return redirect(url_for("pedidos.index"))
+        return erro_cadastro("Previsão de chegada não pode ser anterior à data do pedido")
+
+    data_pedido_raw = data_pedido.isoformat()
+    previsao_raw = previsao_chegada.isoformat()
+    if data_embarque:
+        data_embarque = converter_data(data_embarque).isoformat()
 
     arquivo_nome = None
     arquivo = request.files.get("arquivo")
 
     if arquivo and arquivo.filename:
         if not arquivo_permitido(arquivo.filename):
-            flash("Tipo de arquivo não permitido")
-            return redirect(url_for("pedidos.index"))
+            return erro_cadastro("Tipo de arquivo não permitido")
 
         if not mime_permitido(arquivo.mimetype):
-            flash("Tipo de arquivo não permitido")
-            return redirect(url_for("pedidos.index"))
+            return erro_cadastro("Tipo de arquivo não permitido")
 
         nome_original = secure_filename(arquivo.filename)
 
@@ -346,7 +404,9 @@ def salvar():
             ip_usuario,
         )
 
-    return redirect(url_for("pedidos.dashboard"))
+    if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+        return jsonify({"success": True})
+    return redirect(url_for("pedidos.painel"))
     
 # =========================================================
 # EDITAR
@@ -355,6 +415,8 @@ def salvar():
 @pedidos_bp.route("/editar/<int:id>", methods=["POST"])
 @login_required
 def editar(id):
+    erro = validar_dados_comuns(request.form)
+    if erro: return jsonify({"success": False, "error": erro}), 400
 
     fornecedor = request.form.get("fornecedor", "").strip()
     transportadora = request.form.get("transportadora", "").strip()
@@ -390,11 +452,21 @@ def editar(id):
 
     if not fornecedor:
         return jsonify({"success": False, "error": "Fornecedor obrigatório"})
+    data_pedido_valida = converter_data(data_pedido)
+    previsao_valida = converter_data(previsao)
+    if not data_pedido_valida or not previsao_valida:
+        return jsonify({"success": False, "error": "Informe datas válidas no formato DD-MM-AAAA."})
+    if previsao_valida < data_pedido_valida:
+        return jsonify({"success": False, "error": "A previsão não pode ser anterior à data do pedido."})
+    data_pedido = data_pedido_valida.isoformat()
+    previsao = previsao_valida.isoformat()
+    if data_embarque:
+        data_embarque = converter_data(data_embarque).isoformat()
 
     with conectar() as conn:
 
         pedido = conn.execute(
-            "SELECT * FROM pedidos WHERE id=?",
+            "SELECT * FROM pedidos WHERE id=? AND deletado=0",
             (id,),
         ).fetchone()
 
@@ -436,6 +508,9 @@ def editar(id):
             agora = datetime.now()
             arquivo_nome = f"{agora.strftime('%Y')}/{agora.strftime('%m')}/{nome}"
 
+        prazo_alterado = converter_data(pedido["previsao_chegada"]) != previsao_valida
+        if prazo_alterado:
+            conn.execute("UPDATE pedidos SET email_alerta_enviado=0, email_atraso_enviado=0 WHERE id=?", (id,))
         conn.execute(
             """
             UPDATE pedidos
@@ -529,7 +604,7 @@ def obter_pedido(id):
     return jsonify(
         {
             "success": True,
-            "pedido": dict(pedido),
+            "pedido": formatar_pedido(pedido),
         }
     )
 
@@ -542,6 +617,7 @@ def obter_pedido(id):
 @login_required
 def entregar(id):
     with conectar() as conn:
+        conn.execute("BEGIN IMMEDIATE")
         pedido = conn.execute(
             "SELECT * FROM pedidos WHERE id=? AND deletado=0",
             (id,),
@@ -554,54 +630,17 @@ def entregar(id):
         novo = 1 if int(pedido["entregue"] or 0) == 0 else 0
 
         conn.execute(
-            "UPDATE pedidos SET entregue=? WHERE id=?",
-            (novo, id),
+            "UPDATE pedidos SET entregue=?, data_entrega=?, email_entregue_enviado=0 WHERE id=?",
+            (novo, datetime.now().date().isoformat() if novo else None, id),
         )
         conn.commit()
 
-    # ---------------------------------------------------------
-    # NOTIFICAÇÃO DE ENTREGA
-    # ---------------------------------------------------------
-
-    if novo == 1 and pedido.get("email"):
+    if novo == 1 and NOTIFICACOES_ATIVAS:
+        from services.notification_service import verificar_pedido
         try:
-            data_entrega = datetime.now().date()
-
-            enviado = email_entregue(
-                pedido["email"],
-                pedido,
-                data_entrega,
-            )
-
-            if enviado:
-                with conectar() as conn:
-                    conn.execute(
-                        """
-                        UPDATE pedidos
-                        SET email_entregue_enviado = 1
-                        WHERE id = ?
-                        """,
-                        (id,),
-                    )
-                    conn.commit()
-
+            verificar_pedido(id)
         except Exception:
-            logger.exception(
-                "Erro ao enviar email de entrega | pedido_id=%s",
-                id,
-            )
-
-    elif novo == 0:
-        with conectar() as conn:
-            conn.execute(
-                """
-                UPDATE pedidos
-                SET email_entregue_enviado = 0
-                WHERE id = ?
-                """,
-                (id,),
-            )
-            conn.commit()
+            logger.exception("Erro ao notificar entrega | pedido_id=%s", id)
 
     return jsonify({
         "success": True,

@@ -15,10 +15,10 @@
         <div class="form-section-title"><span>02</span><div><h3>Logística e prazo</h3><p>Informações usadas para acompanhar a entrega.</p></div></div>
         <div class="form-grid">
             <div class="field"><label for="transportadora{{ form_prefix }}">Transportadora *</label><input type="text" id="transportadora{{ form_prefix }}" name="transportadora" required placeholder="Transportadora"></div>
-            <div class="field"><label for="tipo_frete{{ form_prefix }}">Tipo de frete *</label><select id="tipo_frete{{ form_prefix }}" name="tipo_frete" required><option value="">Selecione</option><option value="Aéreo">Aéreo</option><option value="Rodoviário">Rodoviário</option><option value="Retirada">Retirada</option><option value="Entrega">Entrega</option></select></div>
-            <div class="field"><label for="data_pedido{{ form_prefix }}">Data do pedido *</label><input type="date" id="data_pedido{{ form_prefix }}" name="data_pedido" required></div>
-            <div class="field"><label for="previsao_chegada{{ form_prefix }}">Previsão de chegada *</label><input type="date" id="previsao_chegada{{ form_prefix }}" name="previsao_chegada" required></div>
-            <div class="field"><label for="data_embarque{{ form_prefix }}">Data de embarque (Emissão do CTE)</label><input type="date" id="data_embarque{{ form_prefix }}" name="data_embarque"></div>
+            <div class="field"><label for="tipo_frete{{ form_prefix }}">Tipo de frete *</label><select id="tipo_frete{{ form_prefix }}" name="tipo_frete" required><option value="">Selecione</option><option value="Aéreo">Aéreo</option><option value="Rodoviário">Rodoviário</option><option value="Retirada">Retirada</option></select></div>
+            <div class="field"><label for="data_pedido{{ form_prefix }}">Data do pedido *</label><input type="text" inputmode="numeric" placeholder="dd-mm-aaaa" maxlength="10" pattern="[0-9]{2}-[0-9]{2}-[0-9]{4}" data-date-field id="data_pedido{{ form_prefix }}" name="data_pedido" required></div>
+            <div class="field"><label for="previsao_chegada{{ form_prefix }}">Previsão de chegada *</label><input type="text" inputmode="numeric" placeholder="dd-mm-aaaa" maxlength="10" pattern="[0-9]{2}-[0-9]{2}-[0-9]{4}" data-date-field id="previsao_chegada{{ form_prefix }}" name="previsao_chegada" required></div>
+            <div class="field"><label for="data_embarque{{ form_prefix }}">Data de embarque (Emissão do CTE)</label><input type="text" inputmode="numeric" placeholder="dd-mm-aaaa" maxlength="10" pattern="[0-9]{2}-[0-9]{2}-[0-9]{4}" data-date-field id="data_embarque{{ form_prefix }}" name="data_embarque"></div>
         </div>
     </section>
 
@@ -65,7 +65,7 @@
                 rows="4"
                 placeholder="Digite uma nova observação..."
             ></textarea>
-            <small>A data será adicionada automaticamente no formato dd/mm/AAAA &gt;&gt; Observação.</small>
+            <small>A data será adicionada automaticamente no formato dd-mm-AAAA &gt;&gt; Observação.</small>
         </div>
         {% else %}
         <div class="field">
@@ -76,7 +76,7 @@
                 rows="4"
                 placeholder="Registre informações relevantes sobre o pedido..."
             ></textarea>
-            <small>A data será adicionada automaticamente no formato dd/mm/AAAA &gt;&gt; Observação.</small>
+            <small>A data será adicionada automaticamente no formato dd-mm-AAAA &gt;&gt; Observação.</small>
         </div>
         {% endif %}
     </section>

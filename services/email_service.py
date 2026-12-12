@@ -96,12 +96,12 @@ def _formatar_data(valor) -> str:
     if valor is None:
         return ""
     if isinstance(valor, (date, datetime)):
-        return valor.strftime("%d/%m/%Y")
+        return valor.strftime("%d-%m-%Y")
 
     texto = str(valor).strip()
     for formato in ("%Y-%m-%d", "%d-%m-%Y", "%d/%m/%Y"):
         try:
-            return datetime.strptime(texto, formato).strftime("%d/%m/%Y")
+            return datetime.strptime(texto, formato).strftime("%d-%m-%Y")
         except ValueError:
             continue
     return texto
@@ -410,7 +410,7 @@ table {{ border-spacing:0; }}
                 {_esc(EMPRESA_NOME)} &middot; {_esc(EMPRESA_EMAIL)} &middot; E-mail automático, não responda.
             </div>
             <div style="color:{COR_TERCIARIA};font-size:10px;line-height:16px;margin-top:2px;">
-                Enviado em {_esc(datetime.now().strftime("%d/%m/%Y %H:%M"))}.
+                Enviado em {_esc(datetime.now().strftime("%d-%m-%Y %H:%M"))}.
             </div>
         </td>
     </tr>
@@ -703,6 +703,7 @@ def email_entregue(
     data_entrega,
 ) -> bool:
     tema = TEMAS["entregue"]
+    data_exibida = _formatar_data(data_entrega) or "Data não registrada"
     numero = pedido.get("numero_pedido")
     assunto = f"Pedido #{numero} entregue" if numero else "Pedido entregue"
 
@@ -712,7 +713,7 @@ def email_entregue(
     </p>
     {_card_destaque(
         "Entrega concluída",
-        _formatar_data(data_entrega),
+        data_exibida,
         "Pedido finalizado no sistema.",
         tema,
     )}
@@ -723,7 +724,7 @@ def email_entregue(
         <tr><td>{_timeline([
             ("Pedido criado", _formatar_data(pedido.get("data_pedido")), "#16a34a"),
             ("Embarque", _formatar_data(pedido.get("data_embarque")), "#16a34a"),
-            ("Entregue", _formatar_data(data_entrega), tema["principal"]),
+            ("Entregue", data_exibida, tema["principal"]),
         ])}</td></tr>
         {_secao("Logística")}
         <tr><td>{_logistica(pedido)}</td></tr>
@@ -750,7 +751,7 @@ def email_entregue(
         assunto,
         pedido,
         [
-            f"Situação: entregue em {_formatar_data(data_entrega)}.",
+            f"Situação: entregue. Data: {data_exibida}.",
             f"Nota fiscal: {pedido['nota_fiscal']}" if pedido.get("nota_fiscal") else "",
             f"CTe: {pedido['cte']}" if pedido.get("cte") else "",
         ],

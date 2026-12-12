@@ -1,0 +1,10 @@
+# Dados locais e segredos
+.env
+databases/*.db*
+uploads/
+logs/
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+*.log

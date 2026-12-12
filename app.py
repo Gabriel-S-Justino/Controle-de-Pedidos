@@ -8,6 +8,7 @@ from flask import Flask, abort, request
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from config import MAX_CONTENT_LENGTH, SECRET_KEY
+from helpers import formatar_data
 from extensions import csrf, limiter
 from login.login import login_bp
 from routes.pedidos import pedidos_bp
@@ -16,6 +17,7 @@ from routes.pedidos import pedidos_bp
 # APP
 # =========================================================
 app = Flask(__name__)
+app.jinja_env.filters["data_br"] = formatar_data
 logger = logging.getLogger(__name__)
 
 # =========================================================
@@ -35,7 +37,7 @@ def inject_app_version():
     return {
         "app_version": APP_VERSION
     }
-    
+
 @app.context_processor
 def inject_app_info():
     return {
@@ -121,4 +123,3 @@ if __name__ == "__main__":
         port=5000,
         debug=debug_mode,
     )
- 

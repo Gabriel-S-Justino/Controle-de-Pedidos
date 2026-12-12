@@ -10,6 +10,8 @@
 
 {% block content %}
 
+<section class="ops-shell trash-shell">
+<header class="ops-header"><div><span class="eyebrow">Gestão de pedidos</span><h1>Lixeira</h1><p>Consulte e restaure pedidos removidos.</p></div><a class="btn btn-ghost" href="{{ url_for('pedidos.painel') }}">Voltar aos pedidos</a></header>
 <div class="card">
 
     <div class="workspace-head">
@@ -72,12 +74,14 @@
 
     {% else %}
     <div class="empty-state">
-        Nenhum pedido removido
+        <strong>A lixeira está vazia</strong><span>Pedidos removidos aparecerão aqui e poderão ser restaurados.</span>
     </div>
     {% endif %}
 
 </div>
 
+</section>
+<script src="{{ url_for('static', filename='js/sidebar.js') }}"></script>
 <script src="{{ url_for('static', filename='js/lixeira.js') }}"></script>
 
 {% endblock %}

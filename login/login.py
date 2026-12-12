@@ -11,6 +11,7 @@ Correção aplicada neste review (ver relatório de code review):
 """
 
 import logging
+import os
 from functools import wraps
 
 from flask import (
@@ -161,6 +162,7 @@ def cadastro():
             username=username,
             senha=senha,
             email=email,
+            apenas_primeiro=os.getenv("PERMITIR_CADASTRO", "false").strip().lower() != "true",
         )
 
         logger.info(

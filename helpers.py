@@ -1,5 +1,6 @@
 import os
 import re
+import math
 from datetime import datetime
 
 from config import ALLOWED_EXTENSIONS, ALLOWED_MIMES
@@ -94,6 +95,15 @@ def normalizar_valor(valor) -> float:
     return -resultado if negativo else resultado
 
 
+def valor_monetario_valido(valor, obrigatorio=False):
+    texto = str(valor or "").strip().replace("R$", "").replace(" ", "")
+    if not texto:
+        return not obrigatorio
+    if not re.fullmatch(r"(?:\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[,.]\d{1,2})?)", texto):
+        return False
+    return math.isfinite(normalizar_valor(texto))
+
+
 # =========================================================
 # CONVERTER DATA
 # =========================================================
@@ -115,6 +125,14 @@ def converter_data(data_str):
             pass
 
     return None
+
+
+def formatar_data(data_str):
+    """Formata datas reconhecidas sem alterar o valor armazenado."""
+    if not data_str:
+        return ""
+    data = converter_data(data_str)
+    return data.strftime("%d-%m-%Y") if data else str(data_str)
 
 
 # =========================================================

@@ -56,6 +56,7 @@ _DUMMY_HASH = generate_password_hash("senha-isca-para-equalizar-tempo")
 
 def get_connection():
     """Cria e retorna uma conexão com o banco SQLite."""
+    os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row  # permite acessar colunas pelo nome
     conn.execute("PRAGMA foreign_keys = ON")
@@ -179,7 +180,7 @@ def _normalizar_email(email: str | None) -> str | None:
     return email.strip().lower()
 
 
-def criar_usuario(username: str, senha: str, email: str = None) -> tuple[bool, str]:
+def criar_usuario(username: str, senha: str, email: str = None, apenas_primeiro: bool = False) -> tuple[bool, str]:
     """
     Cria um novo usuário com senha em hash.
     Retorna (sucesso: bool, mensagem: str).
@@ -202,6 +203,9 @@ def criar_usuario(username: str, senha: str, email: str = None) -> tuple[bool, s
 
     conn = get_connection()
     try:
+        conn.execute("BEGIN IMMEDIATE")
+        if apenas_primeiro and conn.execute("SELECT 1 FROM usuarios LIMIT 1").fetchone():
+            return False, "Cadastro fechado. Solicite acesso ao administrador."
         conn.execute(
             "INSERT INTO usuarios (username, email, senha_hash) VALUES (?, ?, ?)",
             (username, email, senha_hash),

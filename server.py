@@ -5,7 +5,7 @@ from datetime import datetime
 
 from waitress import serve
 
-from config import LOG_FOLDER
+from config import LOG_FOLDER, NOTIFICACOES_ATIVAS
 from database import criar_banco
 from services.notification_service import iniciar_scheduler
 from app import app
@@ -125,9 +125,11 @@ try:
     criar_banco()
     logger.info("Banco inicializado")
 
-    logger.info("Inicializando scheduler...")
-    iniciar_scheduler()
-    logger.info("Scheduler iniciado")
+    if NOTIFICACOES_ATIVAS:
+        iniciar_scheduler()
+        logger.info("Scheduler iniciado")
+    else:
+        logger.info("Notificações automáticas desativadas")
 
     logger.info(f"Servidor disponível em http://{HOST}:{PORT}")
     serve(

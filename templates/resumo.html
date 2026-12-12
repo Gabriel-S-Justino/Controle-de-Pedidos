@@ -1,0 +1,37 @@
+{% extends "layout.html" %}
+{% set hide_topbar = true %}
+{% set show_sidebar = true %}
+{% block sidebar %}{% include "_sidebar.html" %}{% endblock %}
+{% block content %}
+<section class="ops-shell analytics-shell">
+  <header class="ops-header">
+    <div><span class="eyebrow">OPERAÇÃO DE COMPRAS <span class="eyebrow-line"></span> VISÃO GERAL</span><h1>Dashboard<span class="title-accent">.</span></h1><p>Uma visão da sua carteira para identificar prioridades e acompanhar entregas.</p></div>
+    <div class="ops-header-actions"><a class="btn btn-primary" href="{{ url_for('pedidos.painel') }}">Acessar painel de pedidos →</a></div>
+  </header>
+  <div class="analytics-caption"><span>RESUMO DA OPERAÇÃO</span><span>Todos os pedidos não excluídos · situação atual</span></div>
+  <section class="metrics-grid" aria-label="Indicadores principais">
+    <div class="metric-tile"><span class="metric-icon">▤</span><span class="metric-name">Pedidos em aberto</span><strong>{{ abertos }}</strong><small>De {{ total }} pedido(s) cadastrados</small></div>
+    <a class="metric-tile metric-red" href="{{ url_for('pedidos.painel', status='Atrasado') }}"><span class="metric-icon">!</span><span class="metric-name">Pedidos atrasados</span><strong>{{ atrasados }}</strong><small>{{ valor_atrasado }} em pedidos atrasados</small></a>
+    <a class="metric-tile metric-amber" href="{{ url_for('pedidos.painel', status='Próximo do prazo') }}"><span class="metric-icon">◷</span><span class="metric-name">Próximos do prazo</span><strong>{{ proximos }}</strong><small>Previsão em até 3 dias</small></a>
+    <div class="metric-tile metric-gold"><span class="metric-icon">R$</span><span class="metric-name">Valor em aberto</span><strong class="metric-money">{{ valor_aberto }}</strong><small>Soma dos pedidos não entregues</small></div>
+  </section>
+  <div class="analytics-grid">
+    <section class="card distribution-card">
+      <div class="analytics-head"><div><span class="eyebrow">CARTEIRA ATUAL</span><h2>Situação dos pedidos</h2><p>Distribuição por status operacional.</p></div><span class="total-pill">{{ total }} no total</span></div>
+      <div class="distribution-list">
+        {% for item in categorias %}
+        <a class="distribution-row" href="{{ url_for('pedidos.painel', status=item.status) }}"><div class="distribution-label"><span><i class="distribution-dot dot-{{ item.key }}"></i>{{ item.label }}</span><strong>{{ item.total }} <small>· {{ item.percentual }}%</small></strong></div><div class="distribution-track" aria-hidden="true"><span class="bar-{{ item.key }}" style="width:{{ item.percentual }}%"></span></div></a>
+        {% endfor %}
+        <div class="distribution-row"><div class="distribution-label"><span><i class="distribution-dot dot-aguardando"></i>Novos e aguardando envio</span><strong>{{ aguardando }}</strong></div><div class="distribution-track" aria-hidden="true"><span class="bar-aguardando" style="width:{{ (aguardando * 100 / total)|round|int if total else 0 }}%"></span></div></div>
+      </div>
+      <p class="analytics-footnote">Os status são exclusivos; pedidos próximos do prazo podem já ter embarcado.</p>
+    </section>
+    <section class="card priorities-card"><div class="analytics-head"><div><span class="eyebrow">AÇÃO PRIORITÁRIA</span><h2>Prazos em atenção</h2><p>Até cinco pedidos atrasados ou próximos do prazo.</p></div></div>
+      {% if prioridades %}<div class="priority-list">{% for pedido in prioridades %}<a class="priority-row" href="{{ url_for('pedidos.painel', abrir=pedido.id) }}"><span class="priority-indicator {{ pedido.status_key }}">{{ '!' if pedido.status_key == 'atrasado' else '◷' }}</span><span class="priority-details"><strong>{{ pedido.fornecedor }}</strong><small>Pedido #{{ pedido.numero_pedido or pedido.id }} · previsão {{ (pedido.previsao_chegada|data_br) or 'não informada' }}</small></span><span class="status-badge status-{{ pedido.status_key }}">{{ pedido.status_label }}</span></a>{% endfor %}</div>{% else %}<div class="analytics-empty"><strong>Tudo em dia por aqui.</strong><span>Não há pedidos atrasados ou próximos do prazo.</span></div>{% endif %}
+      <a class="analytics-link" href="{{ url_for('pedidos.painel') }}">Ver todos os pedidos →</a>
+    </section>
+  </div>
+  <section class="outcome-strip" aria-label="Indicadores de entrega"><div><span>ENTREGAS CONCLUÍDAS</span><strong>{{ entregues }} <small>de {{ total }} pedidos</small></strong></div><div><span>PARTICIPAÇÃO NO TOTAL</span><strong>{{ taxa_entregues }}%</strong></div><div><span>EM TRÂNSITO</span><strong>{{ transito }} <small>pedido(s)</small></strong></div><a href="{{ url_for('pedidos.painel', status='Entregue') }}">Ver entregues →</a></section>
+</section>
+<script src="{{ url_for('static', filename='js/sidebar.js') }}"></script>
+{% endblock %}

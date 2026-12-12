@@ -1,74 +1,28 @@
 <aside class="app-sidebar" id="appSidebar" aria-label="Navegação principal">
     <div class="sidebar-header">
-        <a href="{{ url_for('pedidos.dashboard') }}" class="sidebar-brand" aria-label="CNP Compras - Dashboard">
-            <span class="sidebar-brand-mark">CNP</span>
-            <span class="sidebar-brand-text">
-                <strong>CNP Compras</strong>
-                <small>Controle de pedidos</small>
-            </span>
+        <a href="{{ url_for('pedidos.dashboard') }}" class="sidebar-brand" aria-label="Nóvia, início">
+            <span class="sidebar-brand-mark" aria-hidden="true"><img src="{{ url_for('static', filename='img/novia-simbolo.png') }}" alt=""></span>
+            <span class="sidebar-brand-text"><strong>nó<span>via</span></strong><small>GESTÃO DE PEDIDOS</small></span>
         </a>
-
-        <button
-            type="button"
-            class="sidebar-toggle"
-            id="sidebarToggle"
-            aria-label="Recolher menu"
-            aria-expanded="true"
-            title="Recolher menu"
-        >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M15 6l-6 6 6 6"></path>
-            </svg>
-        </button>
+        <button type="button" class="sidebar-toggle" id="sidebarToggle" aria-label="Recolher menu" aria-expanded="true" title="Recolher menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg></button>
     </div>
-
-    <nav class="sidebar-nav" aria-label="Menu">
-        <span class="sidebar-section-label">Navegação</span>
-
-        {# Para adicionar um item: crie outro <a> seguindo este mesmo padrão. #}
-        <a
-            href="{{ url_for('pedidos.dashboard') }}"
-            class="sidebar-item {% if request.endpoint == 'pedidos.dashboard' %}is-active{% endif %}"
-            {% if request.endpoint == 'pedidos.dashboard' %}aria-current="page"{% endif %}
-            title="Dashboard"
-        >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M4 13h6V4H4v9zm0 7h6v-4H4v4zm10 0h6v-8h-6v8zm0-16v4h6V4h-6z"></path>
-            </svg>
-            <span>Dashboard</span>
-        </a>
-
-        <button
-            type="button"
-            class="sidebar-item sidebar-action"
-            onclick="abrirModalNovo()"
-            title="Novo pedido"
-        >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M12 5v14M5 12h14"></path>
-            </svg>
-            <span>Novo pedido</span>
-        </button>
-
-        <a
-            href="{{ url_for('pedidos.lixeira') }}"
-            class="sidebar-item"
-            title="Lixeira"
-        >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"></path>
-            </svg>
-            <span>Lixeira</span>
-        </a>
-		
+    <nav class="sidebar-nav" aria-label="Menu principal">
+        <span class="sidebar-section-label">VISÃO GERAL</span>
+        <a href="{{ url_for('pedidos.dashboard') }}" class="sidebar-item {% if request.endpoint == 'pedidos.dashboard' %}is-active{% endif %}" {% if request.endpoint == 'pedidos.dashboard' %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13h6V4H4v9zm0 7h6v-4H4v4zm10 0h6v-8h-6v8zm0-16v4h6V4h-6z"></path></svg><span>Dashboard</span></a>
+        <a href="{{ url_for('pedidos.painel') }}" class="sidebar-item {% if request.endpoint == 'pedidos.painel' and not request.args.get('status') %}is-active{% endif %}" {% if request.endpoint == 'pedidos.painel' and not request.args.get('status') %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"></path></svg><span>Painel de pedidos</span></a>
+        <span class="sidebar-section-label sidebar-group">ACOMPANHAMENTO</span>
+        <a href="{{ url_for('pedidos.painel', status='Atrasado') }}" class="sidebar-item {% if request.args.get('status') == 'Atrasado' %}is-active{% endif %}" title="Pedidos atrasados"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v5m0 4h.01M12 3 2 20h20L12 3z"></path></svg><span>Atrasados</span></a>
+        <a href="{{ url_for('pedidos.painel', status='Em trânsito') }}" class="sidebar-item {% if request.args.get('status') == 'Em trânsito' %}is-active{% endif %}" title="Pedidos em trânsito"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h11v12H3zM14 9h4l3 3v5h-7zM6 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm12 0a2 2 0 1 0 0-4 2 2 0 0 0 0 4z"></path></svg><span>Em trânsito</span></a>
+        <a href="{{ url_for('pedidos.painel', status='Entregue') }}" class="sidebar-item {% if request.args.get('status') == 'Entregue' %}is-active{% endif %}" title="Pedidos entregues"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l5 5L20 6"></path></svg><span>Entregues</span></a>
+        <span class="sidebar-section-label sidebar-group">ORGANIZAÇÃO</span>
+        <a href="{{ url_for('pedidos.lixeira') }}" class="sidebar-item {% if request.endpoint == 'pedidos.lixeira' %}is-active{% endif %}" {% if request.endpoint == 'pedidos.lixeira' %}aria-current="page"{% endif %} title="Lixeira"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"></path></svg><span>Lixeira</span></a>
     </nav>
-
     <div class="sidebar-footer">
     <div class="sidebar-signature">
     <div class="sidebar-signature-divider"></div>
 
     <span class="sidebar-signature-title">
-        CNP • Controle de Pedidos
+        Nóvia • Controle de Pedidos
     </span>
 
     <span class="sidebar-signature-version">
@@ -108,18 +62,5 @@
     </a>
 </div>
 </aside>
-
-<button
-    type="button"
-    class="sidebar-mobile-toggle"
-    id="sidebarMobileToggle"
-    aria-label="Abrir menu"
-    aria-expanded="false"
-    aria-controls="appSidebar"
->
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M4 6h16M4 12h16M4 18h16"></path>
-    </svg>
-</button>
-
+<button type="button" class="sidebar-mobile-toggle" id="sidebarMobileToggle" aria-label="Abrir menu" aria-expanded="false" aria-controls="appSidebar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"></path></svg></button>
 <div class="sidebar-backdrop" id="sidebarBackdrop" aria-hidden="true"></div>
