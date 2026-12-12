@@ -1,3 +1,5 @@
+> **Auditoria:** configure `AUDITORES` no `.env` para permitir acesso à tela de eventos. Consulte a seção Auditoria do [guia de migração](MIGRACAO_PRODUCAO.md).
+
 > **Atualização para Nóvia:** antes de substituir uma instalação existente, siga o [guia de migração de produção](MIGRACAO_PRODUCAO.md). A nova versão inicia com notificações desativadas até configuração explícita.
 
 # Controle de Pedidos — CNP

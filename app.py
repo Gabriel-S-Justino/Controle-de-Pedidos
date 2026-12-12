@@ -4,10 +4,10 @@ import ipaddress
 from datetime import timedelta
 from datetime import datetime
 
-from flask import Flask, abort, request
+from flask import Flask, abort, request, session
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from config import MAX_CONTENT_LENGTH, SECRET_KEY
+from config import MAX_CONTENT_LENGTH, SECRET_KEY, AUDITORES
 from helpers import formatar_data
 from extensions import csrf, limiter
 from login.login import login_bp
@@ -43,6 +43,7 @@ def inject_app_info():
     return {
         "app_version": APP_VERSION,
         "current_year": datetime.now().year,
+        "pode_auditar": str(session.get("usuario", "")).casefold() in AUDITORES,
     }
 # =========================================================
 # PROXY / SESSÃO

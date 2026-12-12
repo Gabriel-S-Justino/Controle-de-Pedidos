@@ -8,7 +8,7 @@ from datetime import date, timedelta
 from unittest.mock import patch
 
 _temp = tempfile.TemporaryDirectory()
-os.environ.update(SECRET_KEY='teste-local', NOTIFICACOES_ATIVAS='true', SMTP_USER='teste@example.com', SMTP_PASSWORD='teste', DATABASE=os.path.join(_temp.name, 'pedidos.db'), UPLOAD_FOLDER=os.path.join(_temp.name, 'uploads'), LOG_FOLDER=os.path.join(_temp.name, 'logs'))
+os.environ.update(SECRET_KEY='teste-local', AUDITORES='teste', NOTIFICACOES_ATIVAS='true', SMTP_USER='teste@example.com', SMTP_PASSWORD='teste', DATABASE=os.path.join(_temp.name, 'pedidos.db'), UPLOAD_FOLDER=os.path.join(_temp.name, 'uploads'), LOG_FOLDER=os.path.join(_temp.name, 'logs'))
 import login.login_database as usuarios
 usuarios.DB_PATH = os.path.join(_temp.name, 'usuarios.db')
 from app import app

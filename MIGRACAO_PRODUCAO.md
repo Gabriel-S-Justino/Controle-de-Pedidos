@@ -66,3 +66,19 @@ A inicialização cria colunas ausentes no banco copiado, inclusive `data_entreg
 **Contas adicionais:** o primeiro usuário pode ser criado quando o banco de usuários está vazio. Com usuários existentes, novos cadastros ficam fechados por padrão. Para cadastrar outros usuários, em rede confiável e de forma temporária, ajuste `PERMITIR_CADASTRO=true`, reinicie, faça os cadastros e volte a `false`, reiniciando novamente. Enquanto estiver ativo, qualquer pessoa com acesso à aplicação poderá se cadastrar.
 
 **Limite de notificação:** se o processo cair depois de o servidor SMTP aceitar uma mensagem e antes de o banco confirmar o envio, ela pode ser repetida. Teste com uma conta SMTP apropriada antes do uso real.
+
+## Auditoria
+
+A nova versão acrescenta, na inicialização, a tabela `eventos_auditoria` ao banco de pedidos. Ela não modifica nem inventa eventos anteriores à instalação. Guarde os logs antigos conforme a política da organização.
+
+Para permitir que usuários específicos consultem a tela **Auditoria**, adicione seus nomes de login ao `.env`, separados por vírgula, e reinicie:
+
+```dotenv
+AUDITORES=usuario1,usuario2
+```
+
+A lista controla o acesso à tela e à API de histórico; os demais usuários recebem acesso negado. Todos os usuários já têm acesso operacional aos pedidos conforme a política atual do sistema, portanto defina os auditores com cuidado. A consulta permite filtrar por ID interno do pedido, usuário, ação e intervalo de datas UTC. Os registros incluem autoria, resultado, origem e ID da requisição; e-mail, observação e anexo são identificados apenas como alterados, sem guardar seus conteúdos.
+
+As alterações de pedidos e os respectivos eventos são gravados na mesma transação. A autenticação utiliza um banco de usuários separado: seu registro de auditoria é melhor esforço e uma falha é registrada no log técnico, sem bloquear o login. Registros de e-mail dependem da confirmação do SMTP e permanecem sujeitos ao risco de duplicação após interrupção entre o envio e o commit. O horário é armazenado em UTC. O endereço de origem é o interpretado pelo servidor; configure proxy reverso somente quando conexões diretas não confiáveis forem bloqueadas.
+
+Triggers dificultam edição ou exclusão acidental dos eventos pela aplicação, mas não impedem que um administrador do banco os altere ou remova os triggers. Mantenha cópias independentes protegidas, defina quem pode acessá-las e uma política de retenção com a organização. O backup do banco deve incluir a tabela de auditoria. A aplicação não automatiza a exportação imutável nem a eliminação por retenção.

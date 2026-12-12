@@ -141,6 +141,23 @@ def criar_banco() -> None:
             if not coluna_existe(conn, "pedidos", coluna):
                 conn.execute(sql)
 
+        conn.execute("""CREATE TABLE IF NOT EXISTS eventos_auditoria (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            ocorrido_em TEXT NOT NULL,
+            ator TEXT NOT NULL,
+            acao TEXT NOT NULL,
+            pedido_id INTEGER,
+            resultado TEXT NOT NULL,
+            origem TEXT,
+            requisicao_id TEXT NOT NULL,
+            detalhes TEXT NOT NULL DEFAULT '{}'
+        )""")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_auditoria_pedido ON eventos_auditoria(pedido_id, id DESC)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_auditoria_acao ON eventos_auditoria(acao, id DESC)")
+        conn.execute("""CREATE TRIGGER IF NOT EXISTS auditoria_sem_update BEFORE UPDATE ON eventos_auditoria
+            BEGIN SELECT RAISE(ABORT, 'Eventos de auditoria não podem ser alterados'); END""")
+        conn.execute("""CREATE TRIGGER IF NOT EXISTS auditoria_sem_delete BEFORE DELETE ON eventos_auditoria
+            BEGIN SELECT RAISE(ABORT, 'Eventos de auditoria não podem ser excluídos'); END""")
         conn.commit()
     finally:
         conn.close()

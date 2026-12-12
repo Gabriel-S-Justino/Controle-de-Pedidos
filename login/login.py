@@ -25,6 +25,8 @@ from flask import (
 )
 
 from extensions import limiter
+from auditoria import registrar
+from database import conectar
 from .login_database import (
     criar_usuario,
     init_db,
@@ -65,6 +67,16 @@ def _sanitizar_para_log(valor: str) -> str:
     return valor.replace("\r", "").replace("\n", "")
 
 
+def auditar_autenticacao(acao, usuario, sucesso):
+    # O banco de usuários é separado: registrar falhas sem impedir o login.
+    try:
+        with conectar() as conn:
+            registrar(conn, acao, resultado="sucesso" if sucesso else "falha", ator=_sanitizar_para_log(usuario)[:30] or "anonimo")
+            conn.commit()
+    except Exception:
+        logger.exception("Falha ao registrar evento de autenticação")
+
+
 @login_bp.route("/login", methods=["GET", "POST"])
 @limiter.limit("5 per minute")
 def login():
@@ -75,6 +87,7 @@ def login():
         senha = request.form.get("senha", "")[:MAX_INPUT_LEN]
 
         sucesso, mensagem = validar_login(username, senha)
+        auditar_autenticacao("login", username, sucesso)
 
         # Nunca logar a senha, mesmo truncada ou com erro.
         # Username sanitizado para evitar log injection (ver docstring
@@ -131,6 +144,8 @@ def login():
 def logout():
     """Encerra a sessão do usuário."""
 
+    if session.get("usuario"):
+        auditar_autenticacao("logout", session["usuario"], True)
     session.clear()
     flash("Você saiu da sua conta.", "success")
 
@@ -150,6 +165,7 @@ def cadastro():
         confirmar_senha = request.form.get("confirmar_senha", "")[:MAX_INPUT_LEN]
 
         if senha != confirmar_senha:
+            auditar_autenticacao("cadastro_usuario", username, False)
             flash("As senhas não coincidem.", "error")
 
             return render_template(
@@ -165,6 +181,7 @@ def cadastro():
             apenas_primeiro=os.getenv("PERMITIR_CADASTRO", "false").strip().lower() != "true",
         )
 
+        auditar_autenticacao("cadastro_usuario", username, sucesso)
         logger.info(
             "Tentativa de cadastro | usuario=%s | sucesso=%s",
             _sanitizar_para_log(username),

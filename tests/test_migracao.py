@@ -31,6 +31,7 @@ class MigracaoTest(unittest.TestCase):
                     self.assertEqual(pedido['valor'], 1234.5)
                     self.assertEqual(pedido['arquivo'], '2025/01/nota.pdf')
                     self.assertIsNone(pedido['data_entrega'])
+                    self.assertEqual(conn.execute('SELECT count(*) FROM eventos_auditoria').fetchone()[0], 0)
                     self.assertEqual(conn.execute('SELECT count(*) FROM pedidos').fetchone()[0], 1)
 
 if __name__ == '__main__':
