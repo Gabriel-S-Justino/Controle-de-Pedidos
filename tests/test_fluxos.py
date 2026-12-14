@@ -69,7 +69,7 @@ class FluxosTest(unittest.TestCase):
                     self.assertIn('Atualize a página', response.json['error'])
 
     def test_cabecalhos_em_respostas_normais_e_erros(self):
-        for path, status in (('/login', 200), ('/rota-inexistente-teste', 404), ('/static/css/errors.css', 200)):
+        for path, status in (('/painel', 302), ('/rota-inexistente-teste', 404), ('/static/css/errors.css', 200)):
             with self.subTest(path=path):
                 response = app.test_client().get(path)
                 self.assertEqual(response.status_code, status)
