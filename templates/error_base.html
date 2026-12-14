@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="theme-color" content="#101922">
+    <title>{% block title %}{% endblock %} · Nóvia</title>
+    <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/novia-simbolo.png') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/errors.css') }}">
+</head>
+<body>
+    <main aria-labelledby="error-title">
+        <div class="topline" aria-hidden="true"></div>
+        <div class="content">
+            <div class="brand"><img src="{{ url_for('static', filename='img/novia-simbolo.png') }}" alt="" width="34" height="34"> NÓVIA · GESTÃO DE PEDIDOS</div>
+            {% block error_content %}{% endblock %}
+            <div class="actions">
+                <a class="primary" href="{{ url_for('pedidos.painel') }}">{% block primary_label %}Ir para o painel{% endblock %} <span aria-hidden="true">→</span></a>
+                <a href="{{ url_for('login_bp.login') }}">Ir para o login</a>
+            </div>
+            <footer class="hint">Nóvia · Gestão de pedidos</footer>
+        </div>
+    </main>
+</body>
+</html>
