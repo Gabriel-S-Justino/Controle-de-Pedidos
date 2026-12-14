@@ -32,6 +32,62 @@ class FluxosTest(unittest.TestCase):
         with self.client.session_transaction() as sess:
             sess['usuario'] = 'teste'
 
+    def test_pagina_404_personalizada_com_e_sem_sessao(self):
+        for client in (self.client, app.test_client()):
+            with self.subTest(client=client):
+                response = client.get('/rota-inexistente-teste')
+                self.assertEqual(response.status_code, 404)
+                self.assertIn('Não encontramos essa página', response.get_data(as_text=True))
+                self.assertIn('/painel', response.get_data(as_text=True))
+                self.assertIn('/login', response.get_data(as_text=True))
+                self.assertIn('/static/css/errors.css', response.get_data(as_text=True))
+
+    def test_404_json_preserva_contrato(self):
+        response = self.client.get('/rota-inexistente-teste', headers={'Accept': 'application/json'})
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json, {'success': False, 'error': 'Recurso não encontrado.'})
+        response = self.client.get('/pedido/2147483647/historico')
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json['error'], 'Pedido não encontrado')
+
+    def test_csrf_invalido_html_e_json(self):
+        with patch.dict(app.config, {'WTF_CSRF_ENABLED': True}):
+            response = app.test_client().post('/login', data={'username': 'teste', 'csrf_token': 'invalido'})
+            self.assertEqual(response.status_code, 400)
+            self.assertIn('Sua sessão de segurança precisa ser renovada', response.get_data(as_text=True))
+            for path, headers in (
+                ('/salvar', {'X-Requested-With': 'XMLHttpRequest'}),
+                ('/editar/1', {}),
+                ('/entregar/1', {}),
+                ('/apagar/1', {}),
+                ('/restaurar/1', {}),
+            ):
+                with self.subTest(path=path):
+                    response = self.client.post(path, headers=headers)
+                    self.assertEqual(response.status_code, 400)
+                    self.assertFalse(response.json['success'])
+                    self.assertIn('Atualize a página', response.json['error'])
+
+    def test_cabecalhos_em_respostas_normais_e_erros(self):
+        for path, status in (('/login', 200), ('/rota-inexistente-teste', 404), ('/static/css/errors.css', 200)):
+            with self.subTest(path=path):
+                response = app.test_client().get(path)
+                self.assertEqual(response.status_code, status)
+                self.assertEqual(response.headers['X-Content-Type-Options'], 'nosniff')
+                self.assertEqual(response.headers['X-Frame-Options'], 'DENY')
+                self.assertEqual(response.headers['Referrer-Policy'], 'strict-origin-when-cross-origin')
+                self.assertEqual(response.headers['Permissions-Policy'], 'camera=(), microphone=(), geolocation=()')
+                csp = response.headers['Content-Security-Policy']
+                for directive in ("default-src 'self'", "object-src 'none'", "frame-ancestors 'none'",
+                                  'https://fonts.googleapis.com', 'https://fonts.gstatic.com'):
+                    self.assertIn(directive, csp)
+                response.close()
+
+    def test_bloqueio_ip_externo_preservado(self):
+        response = app.test_client().get('/rota-inexistente-teste', environ_overrides={'REMOTE_ADDR': '8.8.8.8'})
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.headers['X-Frame-Options'], 'DENY')
+
     def pedido(self, numero='123'):
         hoje = date.today().isoformat()
         return dict(numero_pedido=numero, fornecedor='Fornecedor teste', transportadora='Transportadora', tipo_frete='Rodoviário', data_pedido=hoje, previsao_chegada=hoje, responsavel='Pessoa', email='teste@example.com', valor='100')
