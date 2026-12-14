@@ -1,0 +1,13 @@
+{% extends "error_base.html" %}
+{% block title %}Sessão de segurança{% endblock %}
+{% block primary_label %}Voltar ao sistema{% endblock %}
+{% block error_content %}
+    <div class="error-icon" aria-hidden="true">
+        <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="4" y="10" width="16" height="11" rx="2"></rect><path d="M8 10V7a4 4 0 1 1 8 0v3M12 14v3"></path>
+        </svg>
+    </div>
+    <h1 id="error-title">Sua sessão de segurança precisa ser renovada</h1>
+    <p>Não foi possível confirmar a segurança desta solicitação. Isso pode acontecer quando a sessão expira ou quando um formulário permanece aberto por muito tempo.</p>
+    <div class="note">Volte à página do formulário, atualize-a e envie novamente. Os dados que ainda não foram salvos podem precisar ser preenchidos outra vez.</div>
+{% endblock %}
