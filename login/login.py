@@ -175,7 +175,7 @@ def login():
     return render_template("login.html")
 
 
-@login_bp.route("/logout")
+@login_bp.route("/logout", methods=["POST"])
 def logout():
     """Encerra a sessão do usuário."""
 
