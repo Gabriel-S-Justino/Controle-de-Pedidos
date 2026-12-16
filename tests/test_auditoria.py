@@ -64,7 +64,7 @@ class AuditoriaTest(unittest.TestCase):
         pedido_id = self.criar()
         with patch('services.notification_service.email_entregue', return_value=True):
             self.client.post(f'/entregar/{pedido_id}')
-        self.client.get('/logout')
+        self.client.post('/logout')
         with closing(get_connection()) as conn, conn:
             login = conn.execute("SELECT detalhes, ator FROM eventos_auditoria WHERE acao='login' ORDER BY id DESC LIMIT 1").fetchone()
             eventos = conn.execute("SELECT acao, resultado FROM eventos_auditoria WHERE pedido_id=? AND acao='notificacao_entrega'", (pedido_id,)).fetchall()

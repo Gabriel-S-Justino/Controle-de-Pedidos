@@ -53,6 +53,14 @@
                 <input type="text" id="filtro_transportadora" name="transportadora" value="{{ filtros.transportadora or '' }}" placeholder="Transportadora">
             </div>
             <div class="search-field">
+                <label for="filtro_vendedor">Vendedor</label>
+                <input type="text" id="filtro_vendedor" name="vendedor" value="{{ filtros.vendedor or '' }}" placeholder="Vendedor">
+            </div>
+            <div class="search-field">
+                <label for="filtro_responsavel">Responsável</label>
+                <input type="text" id="filtro_responsavel" name="responsavel" value="{{ filtros.responsavel or '' }}" placeholder="Responsável interno">
+            </div>
+            <div class="search-field">
                 <label for="filtro_referencia">Referência</label>
                 <input type="text" id="filtro_referencia" name="referencia" value="{{ filtros.referencia or '' }}" placeholder="Código nas observações">
             </div>

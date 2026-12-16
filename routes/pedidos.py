@@ -25,14 +25,13 @@ from auditoria import registrar, alteracoes
 from config import TIPOS_FRETE, UPLOAD_FOLDER, NOTIFICACOES_ATIVAS
 from database import conectar
 from helpers import (
-    arquivo_permitido,
+    arquivo_upload_valido,
     converter_data,
     email_valido,
     formatar_moeda,
     gerar_pasta_upload,
     gerar_status_linha,
     obter_status_operacional,
-    mime_permitido,
     normalizar_valor,
     valor_monetario_valido,
 )
@@ -117,6 +116,7 @@ def obter_pedidos(deletado: int = 0, filtros: dict | None = None) -> list:
         fornecedor = (filtros.get("fornecedor") or "").strip()
         numero_pedido_filtro = (filtros.get("pedido") or "").strip()
         vendedor = (filtros.get("vendedor") or "").strip()
+        responsavel = (filtros.get("responsavel") or "").strip()
         referencia = (filtros.get("referencia") or "").strip()
         transportadora = (filtros.get("transportadora") or "").strip()
         nota_fiscal = (filtros.get("nota_fiscal") or "").strip() 
@@ -142,6 +142,10 @@ def obter_pedidos(deletado: int = 0, filtros: dict | None = None) -> list:
         if vendedor:
             condicoes.append("vendedor LIKE ?")
             parametros.append(f"%{vendedor}%")
+
+        if responsavel:
+            condicoes.append("responsavel LIKE ?")
+            parametros.append(f"%{responsavel}%")
 
         if transportadora:
             condicoes.append("transportadora LIKE ?")
@@ -335,11 +339,8 @@ def salvar():
     arquivo = request.files.get("arquivo")
 
     if arquivo and arquivo.filename:
-        if not arquivo_permitido(arquivo.filename):
-            return erro_cadastro("Tipo de arquivo não permitido")
-
-        if not mime_permitido(arquivo.mimetype):
-            return erro_cadastro("Tipo de arquivo não permitido")
+        if not arquivo_upload_valido(arquivo):
+            return erro_cadastro("Tipo ou conteúdo de arquivo não permitido")
 
         nome_original = secure_filename(arquivo.filename)
 
@@ -478,15 +479,8 @@ def editar(id):
         arquivo = request.files.get("arquivo")
 
         if arquivo and arquivo.filename:
-            if not arquivo_permitido(arquivo.filename):
-                return jsonify(
-                    {"success": False, "error": "Tipo de arquivo não permitido"}
-                )
-
-            if not mime_permitido(arquivo.mimetype):
-                return jsonify(
-                    {"success": False, "error": "Tipo de arquivo não permitido"}
-                )
+            if not arquivo_upload_valido(arquivo):
+                return jsonify({"success": False, "error": "Tipo ou conteúdo de arquivo não permitido"}), 400
 
             nome_original = secure_filename(arquivo.filename)
             nome = f"{uuid.uuid4().hex[:8]}_{nome_original}"

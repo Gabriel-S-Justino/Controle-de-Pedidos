@@ -4,7 +4,7 @@ As rotas são internas à aplicação Flask. Acesso aos pedidos requer uma sess�
 
 | Rota | Método | Finalidade |
 | --- | --- | --- |
-| `/login`, `/logout` | GET/POST no login; GET no logout | Entrar e sair da sessão. |
+| `/login`, `/logout` | GET/POST no login; POST no logout (com CSRF) | Entrar e sair da sessão. |
 | `/dashboard`, `/painel` | GET | Visão gerencial e lista operacional. |
 | `/salvar` | POST | Criar pedido. O formulário assíncrono usa `X-Requested-With: XMLHttpRequest` e recebe JSON. |
 | `/pedido/<id>` | GET | Consultar dados de um pedido ativo. |
@@ -22,3 +22,5 @@ As rotas são internas à aplicação Flask. Acesso aos pedidos requer uma sess�
 O formulário de cadastro recebe `username`, `email` opcional, `senha`, `confirmar_senha` e `perfil` (`admin`, `gestor` ou `operador`). O formulário de permissões recebe `perfil` e `ativo` (`1` ou `0`). O sistema impede retirar ou desativar o último administrador ativo. A autenticação usa cookie de sessão; sessão ausente redireciona ao login e perfil insuficiente retorna 403.
 
 Detalhes de implementação podem mudar junto com a aplicação. Antes de integrar sistemas externos, defina uma API estável com autenticação e autorização próprias, documentação de contrato, limites e testes.
+
+Erros de navegação 404 e CSRF são exibidos em páginas próprias; requisições JSON recebem erro JSON com status HTTP correspondente. Anexos novos e substituídos passam por verificação de extensão, MIME e assinatura básica.

@@ -1,4 +1,5 @@
 import os
+import zipfile
 import re
 import math
 from datetime import datetime
@@ -206,6 +207,43 @@ def mime_permitido(mimetype: str) -> bool:
 # =========================================================
 # GERAR PASTA DE UPLOAD
 # =========================================================
+
+
+# Extensão, MIME coerente e assinatura básica. Não é uma análise
+# antivírus nem uma validação estrutural completa de documentos.
+def arquivo_upload_valido(arquivo) -> bool:
+    nome = getattr(arquivo, "filename", "") or ""
+    mimetype = getattr(arquivo, "mimetype", "") or ""
+    if not arquivo_permitido(nome) or not mime_permitido(mimetype):
+        return False
+    extensao = nome.rsplit(".", 1)[1].lower()
+    mimes = {
+        "pdf": "application/pdf",
+        "png": "image/png",
+        "jpg": "image/jpeg",
+        "jpeg": "image/jpeg",
+        "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    }
+    if mimes.get(extensao) != mimetype:
+        return False
+    stream = arquivo.stream
+    try:
+        stream.seek(0)
+        if extensao == "pdf":
+            return stream.read(5) == b"%PDF-"
+        if extensao == "png":
+            return stream.read(8) == b"\x89PNG\r\n\x1a\n"
+        if extensao in {"jpg", "jpeg"}:
+            return stream.read(3) == b"\xff\xd8\xff"
+        if extensao == "xlsx":
+            with zipfile.ZipFile(stream) as pacote:
+                return {"[Content_Types].xml", "xl/workbook.xml"}.issubset(pacote.namelist())
+    except (OSError, ValueError, zipfile.BadZipFile):
+        return False
+    finally:
+        stream.seek(0)
+    return False
+
 
 def gerar_pasta_upload(base_folder: str) -> str:
     agora = datetime.now()

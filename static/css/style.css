@@ -2005,3 +2005,10 @@ a.kpi-card:hover, a.metric-tile:hover { transform: translateY(-2px); }
     *, *::before, *::after { scroll-behavior:auto !important; animation:none !important; transition:none !important; }
     a.kpi-card:hover, a.metric-tile:hover { transform:none; }
 }
+
+/* Logout por POST e categorias de avisos recuperadas da V8.0.2. */
+.navbar-logout-form { margin: 0; display: inline-flex; }
+button.navbar-logout { border: 0; background: transparent; padding: 4px; font: inherit; cursor: pointer; }
+button.navbar-logout:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
+.flash-error { border-left-color: var(--danger); }
+.flash-success { border-left-color: var(--success); }

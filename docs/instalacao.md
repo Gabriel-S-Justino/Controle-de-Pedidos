@@ -18,6 +18,8 @@ Edite `.env` antes de iniciar. São obrigatórios `SECRET_KEY`, `SMTP_USER` e `S
 | Variável | Uso |
 | --- | --- |
 | `DATABASE` | Caminho do banco SQLite de pedidos; padrão `databases/pedidos.db`. |
+| `USERS_DATABASE` | Caminho do banco de usuários; padrão `databases/usuarios.db`. |
+| `RATELIMIT_STORAGE_URI` | Armazenamento dos contadores; padrão `memory://`. Use backend compartilhado quando necessário. |
 | `UPLOAD_FOLDER`, `LOG_FOLDER` | Caminhos dos anexos e logs. |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_USE_TLS` | Configuração SMTP. |
 | `NOTIFICACOES_ATIVAS` | `false` por padrão; quando `true`, permite o scheduler e envio de entrega. |
@@ -27,7 +29,7 @@ Edite `.env` antes de iniciar. São obrigatórios `SECRET_KEY`, `SMTP_USER` e `S
 | `MAX_CONTENT_LENGTH` | Tamanho máximo da requisição em bytes. |
 | `ATRAS_DE_PROXY` | Use `true` somente com proxy confiável e acesso direto bloqueado; ativa `ProxyFix` e cookie seguro. |
 
-O banco de usuários fica em `databases/usuarios.db`. Não coloque `.env`, bancos, anexos, logs ou backups no repositório.
+Por padrão, o banco de usuários fica em `databases/usuarios.db`. A porta SMTP 465 usa TLS implícito; as demais usam STARTTLS se `SMTP_USE_TLS=true`. Não coloque `.env`, bancos, anexos, logs ou backups no repositório.
 
 ## Primeira conta em instalação vazia
 

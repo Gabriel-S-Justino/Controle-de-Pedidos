@@ -19,18 +19,12 @@ async function restaurarPedido(id, botao) {
 
     try {
 
-        const response = await fetch(`/restaurar/${id}`, {
+        const data = await window.requestJson(`/restaurar/${id}`, {
 			method: "POST",
 			headers: {
 				"X-CSRF-Token": csrfToken
 				}
 		});
-
-        if (!response.ok) {
-            throw new Error(`HTTP ${response.status}`);
-        }
-
-        const data = await response.json();
 
         if (data.success) {
             // Referência direta ao elemento que disparou o evento —
@@ -49,14 +43,14 @@ async function restaurarPedido(id, botao) {
         botao.disabled = false;
 
     } catch (e) {
-        mostrarErroRestauracao(botao);
+        mostrarErroRestauracao(botao, e.message);
         botao.disabled = false;
     }
 
 }
-function mostrarErroRestauracao(botao) {
+function mostrarErroRestauracao(botao, mensagem = "Não foi possível restaurar o pedido. Confira sua conexão e tente novamente.") {
     let aviso = document.getElementById("aviso-restauracao");
     if (!aviso) { aviso = document.createElement("div"); aviso.id = "aviso-restauracao"; aviso.className = "interaction-notice"; aviso.setAttribute("role", "alert"); document.querySelector(".trash-shell .card").prepend(aviso); }
-    aviso.textContent = "Não foi possível restaurar o pedido. Confira sua conexão e tente novamente.";
+    aviso.textContent = mensagem;
     botao.focus();
 }

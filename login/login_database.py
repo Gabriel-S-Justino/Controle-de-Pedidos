@@ -27,11 +27,11 @@ import os
 from datetime import datetime, timedelta
 from contextlib import closing
 from werkzeug.security import generate_password_hash, check_password_hash
-from config import BASE_DIR
+from config import USERS_DATABASE
 from auditoria import registrar_conta
 
 # Caminho do arquivo do banco de dados (fica dentro da pasta login/)
-DB_PATH = os.path.join(BASE_DIR, "databases", "usuarios.db")
+DB_PATH = USERS_DATABASE
 
 # Limites e regras de validação
 USERNAME_MIN_LEN = 3
