@@ -62,9 +62,9 @@
             {% endif %}
         {% endwith %}
 
+        <script src="{{ url_for('static', filename='js/layout.js') }}"></script>
         <main id="conteudo" tabindex="-1">{% block content %}{% endblock %}</main>
     </div>
 
-    <script src="{{ url_for('static', filename='js/layout.js') }}"></script>
 </body>
 </html>
