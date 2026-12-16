@@ -27,6 +27,8 @@ def _obrigatoria(nome: str) -> str:
 # =========================================================
 DATABASE = str(BASE_DIR / os.environ.get("DATABASE", "databases/pedidos.db"))
 os.makedirs(os.path.dirname(DATABASE), exist_ok=True)
+USERS_DATABASE = str(BASE_DIR / os.environ.get("USERS_DATABASE", "databases/usuarios.db"))
+os.makedirs(os.path.dirname(USERS_DATABASE), exist_ok=True)
 
 # =========================================================
 # SECRET
@@ -68,6 +70,7 @@ APP_BASE_URL = os.environ.get("APP_BASE_URL", "").strip()
 # =========================================================
 # Tempo em segundos: 1800 = 30min, 300 = 5min, 3600 = 1h
 NOTIFICATION_INTERVAL = int(os.environ.get("NOTIFICATION_INTERVAL", 1800))
+RATELIMIT_STORAGE_URI = os.environ.get("RATELIMIT_STORAGE_URI", "memory://").strip() or "memory://"
 NOTIFICACOES_ATIVAS = os.getenv("NOTIFICACOES_ATIVAS", "false").strip().lower() == "true"
 
 # =========================================================
