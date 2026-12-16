@@ -104,9 +104,7 @@ async function visualizarPedido(id) {
     abrirModal("modalVisualizar");
     content.innerHTML = '<div class="loading-state">Carregando informações...</div>';
     try {
-        const response = await fetch(`/pedido/${id}`);
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        const data = await response.json();
+        const data = await window.requestJson(`/pedido/${id}`);
         if (!data.success) throw new Error("Pedido não encontrado");
         const p = data.pedido;
         const [status, statusKey] = [p.status_label, p.status_key];
@@ -159,15 +157,14 @@ async function visualizarPedido(id) {
             </div>`;
     } catch (error) {
         console.error(error);
-        content.innerHTML = '<div class="empty-state compact"><strong>Não foi possível carregar o pedido.</strong><span>Tente novamente.</span></div>';
+        content.innerHTML = '<div class="empty-state compact"><strong>Não foi possível carregar o pedido.</strong><span></span></div>';
+        content.querySelector("span").textContent = error.message;
     }
 }
 
 async function editarPedido(id) {
     try {
-        const response = await fetch(`/pedido/${id}`);
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        const data = await response.json();
+        const data = await window.requestJson(`/pedido/${id}`);
         if (!data.success) throw new Error("Pedido não encontrado");
         const p = data.pedido;
         const form = document.getElementById("formEditar");
@@ -184,7 +181,7 @@ async function editarPedido(id) {
         document.getElementById("fornecedor")?.focus();
     } catch (error) {
         console.error(error);
-        mostrarAviso("Não foi possível carregar o pedido. Confira sua conexão e tente novamente.");
+        mostrarAviso(error.message);
     }
 }
 
@@ -192,15 +189,13 @@ async function toggleEntrega(id, checkbox) {
     const anterior = !checkbox.checked;
     checkbox.disabled = true;
     try {
-        const response = await fetch(`/entregar/${id}`, { method: "POST", headers: { "X-CSRF-Token": csrfToken } });
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        const data = await response.json();
+        const data = await window.requestJson(`/entregar/${id}`, { method: "POST", headers: { "X-CSRF-Token": csrfToken } });
         if (!data.success) { checkbox.checked = anterior; mostrarAviso("Não foi possível atualizar a entrega. Tente novamente.", checkbox); return; }
         location.reload();
     } catch (error) {
         console.error(error);
         checkbox.checked = anterior;
-        mostrarAviso("Erro de comunicação. Confira sua conexão e tente novamente.");
+        mostrarAviso(error.message);
     } finally { checkbox.disabled = false; }
 }
 
@@ -209,15 +204,13 @@ async function apagarPedido(id, botao) {
     if (botao.disabled) return;
     botao.disabled = true;
     try {
-        const response = await fetch(`/apagar/${id}`, { method: "POST", headers: { "X-CSRF-Token": csrfToken } });
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        const data = await response.json();
+        const data = await window.requestJson(`/apagar/${id}`, { method: "POST", headers: { "X-CSRF-Token": csrfToken } });
         if (!data.success) { mostrarAviso("Não foi possível mover o pedido para a lixeira. Tente novamente.", botao); botao.disabled = false; return; }
         location.reload();
     } catch (error) {
         console.error(error);
         botao.disabled = false;
-        mostrarAviso("Erro de comunicação. Confira sua conexão e tente novamente.");
+        mostrarAviso(error.message);
     }
 }
 
@@ -249,14 +242,13 @@ document.getElementById("formEditar")?.addEventListener("submit", async function
     submit.disabled = true;
     submit.textContent = "Salvando...";
     try {
-        const response = await fetch(form.action, { method: "POST", headers: { "X-CSRF-Token": csrfToken }, body: new FormData(form) });
-        const data = await response.json();
-        if (!response.ok || !data.success) { mostrarErroFormulario(form, data.error || "Não foi possível atualizar o pedido. Confira os dados e tente novamente."); return; }
+        const data = await window.requestJson(form.action, { method: "POST", headers: { "X-CSRF-Token": csrfToken }, body: new FormData(form) });
+        if (!data.success) { mostrarErroFormulario(form, data.error || "Não foi possível atualizar o pedido. Confira os dados e tente novamente."); return; }
         fecharModal("modalEditar");
         location.reload();
     } catch (error) {
         console.error(error);
-        mostrarErroFormulario(form, "Não foi possível salvar. Confira sua conexão e tente novamente.");
+        mostrarErroFormulario(form, error.message);
     } finally {
         submit.disabled = false;
         submit.textContent = "Salvar alterações";
@@ -301,11 +293,10 @@ document.getElementById("formNovo")?.addEventListener("submit", async function(e
     const form = this, submit = form.querySelector('[type="submit"]');
     submit.disabled = true; submit.textContent = "Salvando...";
     try {
-        const response = await fetch(form.action, {method:"POST", headers:{"X-CSRF-Token":csrfToken, "X-Requested-With":"XMLHttpRequest"}, body:new FormData(form)});
-        const data = await response.json();
-        if (!response.ok || !data.success) { mostrarErroFormulario(form, data.error || "Não foi possível salvar o pedido."); return; }
+        const data = await window.requestJson(form.action, {method:"POST", headers:{"X-CSRF-Token":csrfToken, "X-Requested-With":"XMLHttpRequest"}, body:new FormData(form)});
+        if (!data.success) { mostrarErroFormulario(form, data.error || "Não foi possível salvar o pedido."); return; }
         location.reload();
-    } catch (_) { mostrarErroFormulario(form, "Não foi possível salvar. Confira sua conexão e tente novamente."); }
+    } catch (error) { mostrarErroFormulario(form, error.message); }
     finally { submit.disabled = false; submit.textContent = "Salvar pedido"; }
 });
 
