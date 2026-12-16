@@ -9,7 +9,7 @@ from datetime import date, timedelta
 from unittest.mock import patch
 
 _temp = tempfile.TemporaryDirectory()
-os.environ.update(SECRET_KEY='teste-local', NOTIFICACOES_ATIVAS='true', SMTP_USER='teste@example.com', SMTP_PASSWORD='teste', DATABASE=os.path.join(_temp.name, 'pedidos.db'), UPLOAD_FOLDER=os.path.join(_temp.name, 'uploads'), LOG_FOLDER=os.path.join(_temp.name, 'logs'))
+os.environ.update(SECRET_KEY='teste-local', NOTIFICACOES_ATIVAS='true', SMTP_USER='teste@example.com', SMTP_PASSWORD='teste', DATABASE=os.path.join(_temp.name, 'pedidos.db'), USERS_DATABASE=os.path.join(_temp.name, 'usuarios.db'), RATELIMIT_STORAGE_URI='memory://', UPLOAD_FOLDER=os.path.join(_temp.name, 'uploads'), LOG_FOLDER=os.path.join(_temp.name, 'logs'))
 import login.login_database as usuarios
 usuarios.DB_PATH = os.path.join(_temp.name, 'usuarios.db')
 from app import app
@@ -31,6 +31,134 @@ class FluxosTest(unittest.TestCase):
         self.client = app.test_client()
         with self.client.session_transaction() as sess:
             sess['usuario'] = 'teste'
+
+    def test_pagina_404_personalizada_com_e_sem_sessao(self):
+        for client in (self.client, app.test_client()):
+            with self.subTest(client=client):
+                response = client.get('/rota-inexistente-teste')
+                self.assertEqual(response.status_code, 404)
+                self.assertIn('Não encontramos essa página', response.get_data(as_text=True))
+                self.assertIn('/painel', response.get_data(as_text=True))
+                self.assertIn('/login', response.get_data(as_text=True))
+                self.assertIn('/static/css/errors.css', response.get_data(as_text=True))
+
+    def test_404_json_preserva_contrato(self):
+        response = self.client.get('/rota-inexistente-teste', headers={'Accept': 'application/json'})
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json, {'success': False, 'error': 'Recurso não encontrado.'})
+        response = self.client.get('/pedido/2147483647/historico')
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json['error'], 'Pedido não encontrado')
+
+    def test_csrf_invalido_html_e_json(self):
+        with patch.dict(app.config, {'WTF_CSRF_ENABLED': True}):
+            response = app.test_client().post('/login', data={'username': 'teste', 'csrf_token': 'invalido'})
+            self.assertEqual(response.status_code, 400)
+            self.assertIn('Sua sessão de segurança precisa ser renovada', response.get_data(as_text=True))
+            for path, headers in (
+                ('/salvar', {'X-Requested-With': 'XMLHttpRequest'}),
+                ('/editar/1', {}),
+                ('/entregar/1', {}),
+                ('/apagar/1', {}),
+                ('/restaurar/1', {}),
+            ):
+                with self.subTest(path=path):
+                    response = self.client.post(path, headers=headers)
+                    self.assertEqual(response.status_code, 400)
+                    self.assertFalse(response.json['success'])
+                    self.assertIn('Atualize a página', response.json['error'])
+
+    def test_cabecalhos_em_respostas_normais_e_erros(self):
+        for path, status in (('/painel', 302), ('/rota-inexistente-teste', 404), ('/static/css/errors.css', 200)):
+            with self.subTest(path=path):
+                response = app.test_client().get(path)
+                self.assertEqual(response.status_code, status)
+                self.assertEqual(response.headers['X-Content-Type-Options'], 'nosniff')
+                self.assertEqual(response.headers['X-Frame-Options'], 'DENY')
+                self.assertEqual(response.headers['Referrer-Policy'], 'strict-origin-when-cross-origin')
+                self.assertEqual(response.headers['Permissions-Policy'], 'camera=(), microphone=(), geolocation=()')
+                csp = response.headers['Content-Security-Policy']
+                for directive in ("default-src 'self'", "object-src 'none'", "frame-ancestors 'none'",
+                                  'https://fonts.googleapis.com', 'https://fonts.gstatic.com'):
+                    self.assertIn(directive, csp)
+                response.close()
+
+    def test_bloqueio_ip_externo_preservado(self):
+        response = app.test_client().get('/rota-inexistente-teste', environ_overrides={'REMOTE_ADDR': '8.8.8.8'})
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.headers['X-Frame-Options'], 'DENY')
+
+    def test_filtros_recuperados(self):
+        for numero, resp, vendedor in [('A-101', 'Equipe Norte', 'Vendedor A'), ('B-202', 'Equipe Sul', 'Vendedor B')]:
+            dados = self.pedido(numero)
+            dados.update(responsavel=resp, vendedor=vendedor)
+            self.assertEqual(self.client.post('/salvar', data=dados).status_code, 302)
+        for query in ('responsavel=Equipe+Norte', 'vendedor=Vendedor+A'):
+            html = self.client.get('/painel?' + query).get_data(as_text=True)
+            self.assertIn('#A-101', html)
+            self.assertNotIn('#B-202', html)
+            self.assertIn('name="responsavel"', html)
+            self.assertIn('name="vendedor"', html)
+
+    def test_anexo_falso_rejeitado_em_cadastro_e_edicao(self):
+        dados = self.pedido()
+        dados['arquivo'] = (io.BytesIO(b'arquivo falso'), 'pedido.pdf')
+        response = self.client.post('/salvar', data=dados, headers={'X-Requested-With': 'XMLHttpRequest'})
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(response.json['success'])
+        with closing(get_connection()) as conn:
+            self.assertEqual(conn.execute('SELECT count(*) FROM pedidos').fetchone()[0], 0)
+        self.client.post('/salvar', data=self.pedido())
+        with closing(get_connection()) as conn:
+            pedido_id = conn.execute('SELECT id FROM pedidos').fetchone()['id']
+        dados = self.pedido()
+        dados['arquivo'] = (io.BytesIO(b'arquivo falso'), 'pedido.pdf')
+        response = self.client.post(f'/editar/{pedido_id}', data=dados)
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(response.json['success'])
+        with closing(get_connection()) as conn:
+            self.assertIsNone(conn.execute('SELECT arquivo FROM pedidos WHERE id=?', (pedido_id,)).fetchone()[0])
+
+    def test_logout_exige_post_e_csrf(self):
+        with patch.dict(app.config, {'WTF_CSRF_ENABLED': True}):
+            self.assertEqual(self.client.get('/logout').status_code, 405)
+            self.assertEqual(self.client.post('/logout').status_code, 400)
+            with self.client.session_transaction() as sess:
+                self.assertEqual(sess['usuario'], 'teste')
+            from flask_wtf.csrf import generate_csrf
+            with app.test_request_context():
+                token = generate_csrf()
+                from flask import session
+                token_sessao = session['csrf_token']
+            with self.client.session_transaction() as sess:
+                sess['csrf_token'] = token_sessao
+            self.assertEqual(self.client.post('/logout', data={'csrf_token': token}).status_code, 302)
+            with self.client.session_transaction() as sess:
+                self.assertNotIn('usuario', sess)
+
+    def test_envio_anexo_respeita_pasta_e_falha_sem_arquivo(self):
+        from email.mime.multipart import MIMEMultipart
+        from pathlib import Path
+        from services import email_service
+        with tempfile.TemporaryDirectory() as pasta:
+            raiz = Path(pasta) / 'uploads'
+            raiz.mkdir()
+            (raiz / 'nota.pdf').write_bytes(b'%PDF-1.4 teste')
+            fora = Path(pasta) / 'fora.pdf'
+            fora.write_bytes(b'%PDF-1.4 teste')
+            with patch.object(email_service, 'UPLOAD_FOLDER', str(raiz)), patch.object(email_service, 'criar_conexao') as smtp:
+                self.assertTrue(email_service._anexar_arquivo(MIMEMultipart(), 'nota.pdf'))
+                self.assertFalse(email_service._anexar_arquivo(MIMEMultipart(), '../fora.pdf'))
+                self.assertFalse(email_service._anexar_arquivo(MIMEMultipart(), str(fora)))
+                self.assertFalse(email_service.enviar_email('teste@example.com', 'Teste', '<p>Teste</p>', anexo_path='ausente.pdf'))
+                smtp.assert_not_called()
+
+    def test_validacao_email_e_sanitizacao_assunto(self):
+        from services.email_service import _destinatario_seguro, _sem_quebra_de_linha
+        self.assertTrue(_destinatario_seguro('teste@example.com'))
+        self.assertFalse(_destinatario_seguro('teste@'))
+        self.assertFalse(_destinatario_seguro('teste@example.com\r\nBcc: outro@example.com'))
+        self.assertEqual(_sem_quebra_de_linha('linha\r\nseguinte'), 'linha  seguinte')
 
     def pedido(self, numero='123'):
         hoje = date.today().isoformat()
