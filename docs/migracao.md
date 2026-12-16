@@ -33,7 +33,7 @@ Mantenha as variáveis SMTP e `SECRET_KEY` já existentes. `NOTIFICACOES_ATIVAS=
 
 ## 3. Copie e confira os dados
 
-1. Crie a pasta `databases` na instalação nova. Copie para ela **as cópias** dos bancos de pedidos e de usuários da instalação antiga, renomeando-os para `pedidos.db` e `usuarios.db` se necessário. O arquivo de usuários deve estar em `databases/usuarios.db`; as senhas existentes continuam válidas.
+1. Crie a pasta `databases` na instalação nova. Copie para ela **as cópias** dos bancos de pedidos e de usuários da instalação antiga, renomeando-os para `pedidos.db` e `usuarios.db` se necessário. Por padrão, o arquivo de usuários deve estar em `databases/usuarios.db` (ou no caminho configurado em `USERS_DATABASE`); as senhas existentes continuam válidas.
 2. Copie a pasta de anexos antiga inteira para `uploads` na raiz nova, mantendo a estrutura de subpastas. Não copie apenas arquivos isolados.
 3. Antes de iniciar a nova versão, execute:
 
