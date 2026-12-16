@@ -50,8 +50,7 @@ def monitorar(contexto, problemas):
         pagina.on("console", lambda msg: problemas.append(msg.text)
                    if msg.text.startswith("CSP_VIOLATION ") else None)
         pagina.on("response", lambda resp: problemas.append("HTTP " + str(resp.status) + ": " + resp.url)
-                   if resp.status >= 500 and resp.url.startswith(contexto_base[0]) else None)
-    contexto_base = [BASE]
+                   if resp.status >= 500 and resp.url.startswith(BASE + "/") else None)
     contexto.on("page", observar)
 
 
@@ -178,7 +177,7 @@ def fluxo_desktop(pagina, contexto):
     expect(pagina).to_have_url(re.compile(r"/painel$"))
     linha = pagina.locator(".order-row").filter(has_text="#QA-101")
     with pagina.expect_response(lambda r: r.url.endswith("/entregar/" + pedido_id)) as evento:
-        linha.get_by_role("checkbox").check()
+        linha.locator("label.switch").click()
     assert evento.value.status == 200 and evento.value.json()["success"]
     expect(linha).to_contain_text("Entregue")
     pagina.once("dialog", lambda d: d.accept())
