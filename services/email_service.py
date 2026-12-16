@@ -8,6 +8,8 @@ import mimetypes
 import os
 import re
 import smtplib
+import ssl
+from pathlib import Path
 from datetime import date, datetime
 from email.mime.application import MIMEApplication
 from email.mime.multipart import MIMEMultipart
@@ -20,6 +22,7 @@ from config import (
     SMTP_PORT,
     SMTP_USE_TLS,
     SMTP_USER,
+    UPLOAD_FOLDER,
 )
 
 logger = logging.getLogger(__name__)
@@ -55,7 +58,7 @@ COR_BORDA = "#e2e8f0"
 COR_CARD = "#f8fafc"
 
 _REGEX_EMAIL = re.compile(
-    r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}\\Z"
+    r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\Z"
 )
 
 
@@ -422,13 +425,21 @@ table {{ border-spacing:0; }}
 
 
 def criar_conexao() -> smtplib.SMTP:
-    smtp = smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=30)
-    smtp.ehlo()
-    if SMTP_USE_TLS:
-        smtp.starttls()
+    contexto = ssl.create_default_context()
+    if SMTP_PORT == 465:
+        smtp = smtplib.SMTP_SSL(SMTP_HOST, SMTP_PORT, timeout=30, context=contexto)
+    else:
+        smtp = smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=30)
+    try:
         smtp.ehlo()
-    smtp.login(SMTP_USER, SMTP_PASSWORD)
-    return smtp
+        if SMTP_PORT != 465 and SMTP_USE_TLS:
+            smtp.starttls(context=contexto)
+            smtp.ehlo()
+        smtp.login(SMTP_USER, SMTP_PASSWORD)
+        return smtp
+    except Exception:
+        smtp.close()
+        raise
 
 
 def _anexar_arquivo(
@@ -437,8 +448,17 @@ def _anexar_arquivo(
     anexo_nome: str | None = None,
 ) -> bool:
     nome = anexo_nome or os.path.basename(anexo_path)
+    pasta_upload = Path(UPLOAD_FOLDER).resolve()
+    caminho_relativo = Path(anexo_path)
+    if caminho_relativo.is_absolute():
+        logger.warning("Caminho absoluto de anexo recusado.")
+        return False
     try:
-        with open(anexo_path, "rb") as arquivo:
+        caminho = (pasta_upload / caminho_relativo).resolve()
+        if not caminho.is_relative_to(pasta_upload):
+            logger.warning("Caminho de anexo fora da pasta de uploads recusado.")
+            return False
+        with caminho.open("rb") as arquivo:
             conteudo = arquivo.read()
     except OSError as exc:
         logger.error("Não foi possível ler anexo '%s': %s", anexo_path, exc)
@@ -480,8 +500,9 @@ def enviar_email(
         alternativa.attach(MIMEText(html_corpo, "html", "utf-8"))
         mensagem.attach(alternativa)
 
-        if anexo_path:
-            _anexar_arquivo(mensagem, anexo_path, anexo_nome)
+        if anexo_path and not _anexar_arquivo(mensagem, anexo_path, anexo_nome):
+            logger.error("E-mail não enviado: anexo obrigatório indisponível.")
+            return False
 
         smtp = criar_conexao()
         smtp.sendmail(EMAIL_REMETENTE, destinatario, mensagem.as_string())
