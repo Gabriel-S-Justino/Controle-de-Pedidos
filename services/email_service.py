@@ -75,11 +75,11 @@ def _destinatario_seguro(destinatario: str) -> bool:
     if "\r" in destinatario or "\n" in destinatario:
         return False
 
-    return "@" in destinatario
+    return bool(_REGEX_EMAIL.fullmatch(destinatario))
 
 
 def _sem_quebra_de_linha(valor) -> str:
-    return str(valor).replace("\\r", " ").replace("\\n", " ")
+    return str(valor).replace("\r", " ").replace("\n", " ")
 
 
 def _formatar_valor(valor) -> str:
