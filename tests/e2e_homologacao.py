@@ -89,6 +89,18 @@ def verifica_404(pagina, nome):
     captura(pagina, nome)
 
 
+def consultar_pedido(contexto, pedido_id, ativo=True):
+    # APIRequestContext compartilha cookies, mas suas respostas não dependem
+    # do documento do navegador, que pode ser destruído por location.reload().
+    resposta = contexto.request.get(BASE + "/pedido/" + pedido_id,
+                                    headers={"Accept": "application/json"},
+                                    max_redirects=0)
+    assert resposta.status == 200, resposta.status
+    dados = resposta.json()
+    assert dados["success"] is ativo, dados
+    return dados.get("pedido")
+
+
 def criar_pedido(pagina, numero, responsavel, vendedor, testar_anexo=False):
     pagina.get_by_role("button", name="+ Novo pedido", exact=True).click()
     modal = pagina.locator("#modalPedidoNovo")
@@ -119,11 +131,22 @@ def criar_pedido(pagina, numero, responsavel, vendedor, testar_anexo=False):
         expect(modal).to_be_visible()
         captura(pagina, "03-upload-rejeitado")
         form.locator('[name="arquivo"]').set_input_files([])
-    with pagina.expect_response(lambda r: r.url.endswith("/salvar") and r.request.method == "POST") as evento:
+    # Registrar as duas esperas antes do clique; a resposta POST pode
+    # perder seu corpo no Chromium assim que a aplicação recarrega.
+    with pagina.expect_navigation(wait_until="domcontentloaded"), pagina.expect_response(
+        lambda r: r.url.endswith("/salvar") and r.request.method == "POST"
+    ) as evento:
         form.get_by_role("button", name="Salvar pedido", exact=True).click()
-    assert evento.value.status == 200 and evento.value.json()["success"]
+    assert evento.value.status == 200, evento.value.status
     expect(modal).to_be_hidden()
-    expect(pagina.locator(".orders-table")).to_contain_text("#" + numero)
+    linha = pagina.locator(".order-row").filter(has_text="#" + numero)
+    expect(linha).to_have_count(1)
+    pedido_id = linha.get_attribute("id").removeprefix("linha-pedido-")
+    pedido = consultar_pedido(pagina.context, pedido_id)
+    assert str(pedido["numero_pedido"]) == numero
+    assert pedido["responsavel"] == responsavel
+    assert pedido["vendedor"] == vendedor
+    assert float(pedido["valor"]) == 150.0
 
 
 def fluxo_desktop(pagina, contexto):
@@ -137,7 +160,8 @@ def fluxo_desktop(pagina, contexto):
     for campo, valor in (("responsavel", "Equipe Norte"), ("vendedor", "Vendedor A")):
         pagina.goto(BASE + "/painel")
         pagina.locator("#filtro_" + campo).fill(valor)
-        pagina.get_by_role("button", name="Aplicar filtros").click()
+        with pagina.expect_navigation(wait_until="domcontentloaded"):
+            pagina.get_by_role("button", name="Aplicar filtros").click()
         expect(pagina.locator(".orders-table")).to_contain_text("#QA-101")
         expect(pagina.locator(".orders-table")).not_to_contain_text("#QA-202")
         expect(pagina.locator("#filtro_" + campo)).to_have_value(valor)
@@ -154,10 +178,15 @@ def fluxo_desktop(pagina, contexto):
     expect(form).to_be_visible()
     expect(form.locator('[name="observacao"]')).to_have_attribute("readonly", "")
     form.locator('[name="nova_observacao"]').fill("Observação adicional QA")
-    with pagina.expect_response(lambda r: r.url.endswith("/editar/" + pedido_id)) as evento:
+    with pagina.expect_navigation(wait_until="domcontentloaded"), pagina.expect_response(
+        lambda r: r.url.endswith("/editar/" + pedido_id) and r.request.method == "POST"
+    ) as evento:
         form.get_by_role("button", name="Salvar alterações").click()
-    assert evento.value.status == 200 and evento.value.json()["success"]
+    assert evento.value.status == 200, evento.value.status
     expect(pagina.locator("#modalEditar")).to_be_hidden()
+    pedido = consultar_pedido(contexto, pedido_id)
+    assert "Pedido fictício de homologação" in pedido["observacao"]
+    assert "Observação adicional QA" in pedido["observacao"]
     linha.get_by_role("button", name="Ver", exact=True).click()
     expect(pagina.locator("#visualizarConteudo")).to_contain_text("Observação adicional QA")
     pagina.keyboard.press("Escape")
@@ -176,23 +205,35 @@ def fluxo_desktop(pagina, contexto):
     pagina.get_by_role("link", name="Voltar ao sistema").click()
     expect(pagina).to_have_url(re.compile(r"/painel$"))
     linha = pagina.locator(".order-row").filter(has_text="#QA-101")
-    with pagina.expect_response(lambda r: r.url.endswith("/entregar/" + pedido_id)) as evento:
+    with pagina.expect_navigation(wait_until="domcontentloaded"), pagina.expect_response(
+        lambda r: r.url.endswith("/entregar/" + pedido_id) and r.request.method == "POST"
+    ) as evento:
         linha.locator("label.switch").click()
-    assert evento.value.status == 200 and evento.value.json()["success"]
+    assert evento.value.status == 200, evento.value.status
     expect(linha).to_contain_text("Entregue")
+    assert int(consultar_pedido(contexto, pedido_id)["entregue"]) == 1
     pagina.once("dialog", lambda d: d.accept())
-    with pagina.expect_response(lambda r: r.url.endswith("/apagar/" + pedido_id)) as evento:
+    with pagina.expect_navigation(wait_until="domcontentloaded"), pagina.expect_response(
+        lambda r: r.url.endswith("/apagar/" + pedido_id) and r.request.method == "POST"
+    ) as evento:
         linha.get_by_role("button", name="Excluir", exact=True).click()
-    assert evento.value.status == 200 and evento.value.json()["success"]
+    assert evento.value.status == 200, evento.value.status
     expect(linha).to_have_count(0)
+    consultar_pedido(contexto, pedido_id, ativo=False)
     pagina.locator('.sidebar-nav a[href="/lixeira"]').click()
     linha_lixeira = pagina.locator("tbody tr").filter(has_text="Fornecedor QA QA-101")
     expect(linha_lixeira).to_be_visible()
     captura(pagina, "08-lixeira")
     pagina.once("dialog", lambda d: d.accept())
-    with pagina.expect_response(lambda r: r.url.endswith("/restaurar/" + pedido_id)) as evento:
+    with pagina.expect_response(
+        lambda r: r.url.endswith("/restaurar/" + pedido_id) and r.request.method == "POST"
+    ) as evento:
         linha_lixeira.get_by_role("button", name="Restaurar").click()
-    assert evento.value.status == 200 and evento.value.json()["success"]
+    assert evento.value.status == 200, evento.value.status
+    expect(linha_lixeira).to_have_count(0)
+    pedido = consultar_pedido(contexto, pedido_id)
+    assert int(pedido["entregue"]) == 1
+    pagina.reload(wait_until="domcontentloaded")
     expect(linha_lixeira).to_have_count(0)
     pagina.locator('.sidebar-nav a[href="/auditoria"]').click()
     expect(pagina.get_by_role("heading", name=re.compile("Auditoria"))).to_be_visible()
