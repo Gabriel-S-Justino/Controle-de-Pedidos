@@ -42,14 +42,14 @@
         {% if show_sidebar %}
         <header class="app-navbar" aria-label="Barra superior">
             <div class="navbar-path"><span>ÁREA DE COMPRAS</span><b>/</b><strong>{% if request.endpoint == 'pedidos.lixeira' %}Lixeira{% elif request.endpoint == 'pedidos.dashboard' %}Dashboard{% elif request.endpoint == 'pedidos.auditoria' %}Auditoria{% elif request.endpoint in ['login_bp.usuarios', 'login_bp.cadastro'] %}Usuários{% else %}Painel de pedidos{% endif %}</strong></div>
-            <div class="navbar-account"><span class="navbar-account-label">Área de trabalho</span><span class="navbar-avatar">{{ (session.get('usuario') or 'U')[:1]|upper }}</span><span class="navbar-user">{{ session.get('usuario') or 'Usuário' }}</span><a href="{{ url_for('login_bp.logout') }}" class="navbar-logout">Sair</a></div>
+            <div class="navbar-account"><span class="navbar-account-label">Área de trabalho</span><span class="navbar-avatar">{{ (session.get('usuario') or 'U')[:1]|upper }}</span><span class="navbar-user">{{ session.get('usuario') or 'Usuário' }}</span><form method="post" action="{{ url_for('login_bp.logout') }}" class="navbar-logout-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="navbar-logout">Sair</button></form></div>
         </header>
         {% endif %}
         <!-- FLASH -->
-        {% with messages = get_flashed_messages() %}
+        {% with messages = get_flashed_messages(with_categories=true) %}
             {% if messages %}
-                {% for message in messages %}
-                    <div class="flash" style="top: calc(20px + {{ loop.index0 * 70 }}px); display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;">
+                {% for category, message in messages %}
+                    <div class="flash flash-{{ category|e }}" role="{% if category == 'error' %}alert{% else %}status{% endif %}" style="top: calc(20px + {{ loop.index0 * 70 }}px); display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;">
                         <span>{{ message }}</span>
                         <button
                             type="button"
